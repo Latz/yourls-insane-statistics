@@ -1,0 +1,235 @@
+/* Layout der Statistikseite; Komponenten-Optik kommt aus Basecoat (vendor/basecoat.cdn.min.css). */
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.ystats {
+  --ystats-good: light-dark(#15803d, #4ade80);
+  --ystats-bad: light-dark(#b91c1c, #f87171);
+  color-scheme: light;
+  max-inline-size: 90rem;
+  margin-inline: auto;
+  padding: 1.5rem clamp(1rem, 3vw, 2rem) 3rem;
+  display: grid;
+  gap: 1.25rem;
+
+  :root.dark & { color-scheme: dark; }
+}
+
+.ystats-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+
+  & h1 { font-size: 1.5rem; font-weight: 600; margin: 0; }
+}
+
+.ystats-actions {
+  display: flex;
+  gap: .5rem;
+  margin-inline-start: auto;
+}
+
+/* Umschalter: Sonne im Dark Mode (→ hell schalten), Mond im Light Mode. */
+/* Sprachauswahl so kompakt wie die Header-Buttons. */
+.ystats-lang {
+  block-size: 2rem;
+  inline-size: auto;
+  padding-block: 0;
+  font-size: .875rem;
+}
+
+#ystats-theme .icon-sun { display: none; }
+:root.dark #ystats-theme {
+  & .icon-sun { display: block; }
+  & .icon-moon { display: none; }
+}
+
+/* Breit: alle Filter + "Anwenden" in einer Zeile (Zeitraum, Von, Bis, Traffic, Domain, Link, Button).
+   Schmaler: automatischer Umbruch in gleich breite Spalten. */
+.ystats-filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  align-items: end;
+  gap: 1rem;
+  padding: 1rem;
+  overflow: visible; /* sonst schneidet die Karte die Trefferliste der Link-Suche ab */
+  position: relative;
+  z-index: 10;
+
+  @media (width >= 72rem) {
+    grid-template-columns:
+      minmax(7rem, 1fr) repeat(2, minmax(8.5rem, auto)) minmax(10.5rem, 1.2fr)
+      minmax(7rem, 1fr) minmax(10rem, 2fr) auto;
+  }
+
+  /* Umbruch-Modus: Link-Suche doppelt breit, Button nicht auf Spaltenbreite ziehen. */
+  & .ystats-link { grid-column: span 2; }
+  & > .btn { justify-self: start; }
+  @media (width >= 72rem) { & .ystats-link { grid-column: auto; } }
+
+  & .field { inline-size: auto; gap: .4rem; min-inline-size: 0; }
+  & .field :is(input, select) { inline-size: 100%; min-inline-size: 0; }
+}
+
+/* Kurz-URL in der Link-Auswahl dezent rechts neben dem Titel.
+   :not([aria-hidden]) – sonst überschreibt display:flex Basecoats Ausblenden gefilterter Einträge. */
+.ystats-link [role='option']:not([aria-hidden='true']) {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+
+  & small { color: var(--muted-foreground); font-family: ui-monospace, monospace; }
+}
+
+.ystats-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1rem;
+}
+
+.ystats-kpi .card-title {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge[data-trend='good'] { color: var(--ystats-good); }
+.badge[data-trend='bad'] { color: var(--ystats-bad); }
+
+.ystats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(24rem, 100%), 1fr));
+  gap: 1rem;
+  align-items: start;
+
+  & > .wide { grid-column: 1 / -1; }
+  & .card { min-inline-size: 0; }
+}
+
+.ystats-chart {
+  block-size: 18rem;
+
+  /* Verteilungen: Höhe wächst mit der Zahl der Balken. */
+  &[style*='--rows'] { block-size: calc(var(--rows) * 1.9rem + 2.5rem); }
+  .wide & { block-size: 20rem; }
+  &[data-chart='heatmap'] { block-size: 18rem; }
+  &[data-chart='decay'] { block-size: 9rem; }
+  &[data-chart='calendar'] { block-size: 14rem; }
+  /* Kreuzauswertungen: Höhe wächst mit der Zahl der Zeilen (Geräte bzw. Referrer-Gruppen). */
+  &[data-chart='crossHour'] { block-size: calc(var(--rows) * 2.4rem + 5rem); }
+  &[data-chart='crossRef'] { block-size: calc(var(--rows) * 2.2rem + 4.5rem); }
+  &[data-chart='map'] { block-size: clamp(20rem, 45vw, 32rem); }
+}
+
+/* hidden-Attribut durchsetzen: Basecoat setzt .card/.badge auf display:flex, das schlägt sonst [hidden]. */
+.ystats [hidden] { display: none !important; }
+
+/* Kartenkopf: Griff und ✕ nebeneinander rechts. */
+.ystats-card-actions {
+  display: flex;
+  gap: .125rem;
+}
+
+.ystats-hide { color: var(--muted-foreground); }
+
+/* Menü "Diagramme": natives popover, rechts unter der Kopfzeile. */
+.ystats-menu {
+  position: fixed;
+  inset: 4rem 1.5rem auto auto;
+  margin: 0;
+  inline-size: min(34rem, calc(100vw - 3rem));
+  max-block-size: 75vh;
+  overflow: auto;
+  padding: 1rem;
+  gap: .75rem;
+
+  & .ystats-menu-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    gap: .75rem 1.25rem;
+  }
+
+  & fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: .35rem; }
+  & legend { font-size: .8rem; font-weight: 600; color: var(--muted-foreground); margin-block-end: .25rem; }
+  & label { display: flex; align-items: center; gap: .5rem; font-size: .875rem; cursor: pointer; }
+  & footer { display: flex; gap: .5rem; }
+}
+
+/* Basecoat setzt .card auf display:flex und überschreibt damit das Ausblenden geschlossener Popover. */
+.ystats-menu:not(:popover-open) { display: none; }
+
+[popovertarget='ystats-charts-menu'] .badge { margin-inline-start: .35rem; }
+
+.ystats-all-hidden {
+  align-items: center;
+  gap: .75rem;
+  padding: 1.5rem;
+}
+
+/* Verschieben: Griff in der Kartenkopfzeile, gezogene Karte halbtransparent. */
+.ystats-drag {
+  cursor: grab;
+  color: var(--muted-foreground);
+  touch-action: none;
+
+  &:active { cursor: grabbing; }
+}
+
+.ystats-grid > .card.is-dragging {
+  opacity: .4;
+  outline: 2px dashed var(--border);
+}
+
+/* Aktive Drill-down-Filter als Chips; Klick entfernt den Filter. */
+.ystats-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.ystats-chip {
+  cursor: pointer;
+  text-decoration: none;
+  padding-block: .25rem;
+  gap: .35rem;
+
+  &:hover { opacity: .8; }
+}
+
+.ystats-tip { margin: 0; }
+
+.ystats-note,
+.ystats-empty {
+  color: var(--muted-foreground);
+  font-size: .875rem;
+  margin: .5rem 0 0;
+}
+
+.ystats-empty { font-style: italic; }
+
+/* Jahresauswahl über dem Kalender-Hinweis. */
+.ystats-cal-range {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  margin-inline-end: .75rem;
+
+  & select { block-size: 2rem; inline-size: auto; padding-block: 0; }
+}
+
+.ystats-settings {
+  display: grid;
+  gap: 1rem;
+
+  & textarea { font-family: ui-monospace, monospace; font-size: .85rem; }
+}
+
+.alert {
+  padding: .75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, .5rem);
+}
