@@ -5,6 +5,7 @@
 ### Added
 
 #### Major
+- **[Major]** API-Aktion `analytics`: liefert dieselben Kennzahlen und Filter wie die Weboberfläche als sprachneutrales JSON/XML (21 wählbare Abschnitte über `sections`, feste Codes statt deutscher Kategorien, Fehler als HTTP 400); nur auf privaten Installationen, Anmeldung wie bei jeder YOURLS-API-Aktion; dokumentiert im README inkl. PowerShell-Beispiel (2026-11-30)
 - **[Major]** Top-Referrer (Websites): einzelne Referrer-Domains statt nur Gruppen (Top 15, mit Gruppe im Tooltip), Klick filtert auf die Website, Strg+Klick öffnet sie; Klicks ohne Referrer werden separat ausgewiesen (2026-11-30)
 - **[Major]** Drill-down: Ein Klick auf einen Balken (Referrer, Land, Gerät, Betriebssystem, Browser, Domain, UTM, Link), ein Land auf der Weltkarte, einen Balken der Zeitreihe oder einen Tag im Jahreskalender filtert die gesamte Auswertung; aktive Filter erscheinen als entfernbare Chips, Strg+Klick auf einen Link-Balken öffnet weiter die YOURLS-Infoseite (2026-11-30)
 - **[Major]** Diagramme lassen sich per ✕ in der Karte oder über das Menü „Diagramme“ (gruppiert nach Zeit, Herkunft, Link-Auswertungen, Technik) aus- und einblenden; Auswahl wird im Browser gespeichert, ausgeblendete Diagramme werden nicht gezeichnet (2026-11-30)
@@ -21,6 +22,7 @@
 - **[Major]** Zweisprachige Oberfläche Deutsch/Englisch; Sprache nach Browser-Einstellung, Fallback Englisch (2026-11-30)
 
 #### Minor
+- Datenaufbereitung für Seite und API in der gemeinsamen Funktion `StatsPlugin::report()` zusammengeführt; `tests/guard.php` prüft den Schutz öffentlicher Installationen jetzt auch für die API (2026-11-30)
 - README (englisch) und MIT-Lizenzdatei; Prüfskript `tests/guard.php` für den Schutz öffentlicher Installationen (2026-11-30)
 - Klick-Log für Lebenszyklus und Jahreskalender wird in einer gemeinsamen SQL-Abfrage pro Tag verdichtet (2026-11-30)
 - Konzentrationskurve (Pareto): Anteil der Links → Anteil der Klicks, mit Kennzahlen „x % der Links bringen 80 % der Klicks“ und Anteil der Top 10 % (2026-11-30)

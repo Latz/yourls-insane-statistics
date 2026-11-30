@@ -92,6 +92,87 @@ yourls_add_filter( 'stats_link_status', function ( $status ) {
 
 Links with 3xx, 4xx or 5xx status or a connection problem are listed, sorted by clicks. The plugin itself never contacts your target pages.
 
+## API
+
+The plugin adds the YOURLS API action `analytics`, which returns the same figures as the dashboard, computed by the same code and filtered the same way. It is meant for other tools, for example a desktop app.
+
+Endpoint: `https://sho.rt/yourls-api.php` (GET or POST)
+
+| Parameter | Default | Description |
+|---|---|---|
+| `action` | – | Must be `analytics` |
+| `format` | `xml` | `json`, `jsonp` or `xml`. Use `json` |
+| `range` | `30d` | `today`, `7d`, `30d`, `all` or `custom` |
+| `start`, `end` | – | With `range=custom`: first and last day, `YYYY-MM-DD` (local time), `start` ≤ `end` |
+| `bots` | `human` | `human`, `bots` or `all` |
+| `domain` | – | Target domain, e.g. `example.org` |
+| `link` | – | Keyword of one short link |
+| `referrer_group` | – | `direct`, `search`, `fediverse`, `bluesky`, `social`, `own`, `other`, `unknown` |
+| `referrer_site` | – | Referrer website, e.g. `mastodon.social` |
+| `country` | – | ISO code (`DE`) or `unknown` |
+| `device` | – | `desktop`, `mobile`, `tablet`, `unknown` |
+| `os`, `browser` | – | Name as returned by the API (`iOS`, `Firefox` …) or `unknown` |
+| `utm_source`, `utm_medium`, `utm_campaign` | – | Value, or `(none)` for links without it |
+| `sections` | all except `calendar` | Comma-separated list of sections to include, or `all` |
+
+Sections: `kpis`, `series`, `heatmap`, `decay`, `top_links`, `top_links_all`, `trending`, `domains`, `utm`, `referrer_groups`, `referrer_sites`, `countries`, `devices`, `os`, `browsers`, `fediverse`, `concentration`, `device_hour`, `referrer_device`, `lifecycle`, `calendar`. Ask only for what you need: the lifecycle and calendar sections require an extra query over the whole log, and `calendar` (one entry per day with clicks) is large, so it is only included on request.
+
+The response is language-neutral: categories are fixed codes (`social`, `mobile`, `le_1h` …), unknown countries are `null`, times are ISO 8601 in UTC. Days and hours are in local time (`YOURLS_HOURS_OFFSET`, given in `meta.timezone_offset_hours`). Invalid parameters answer HTTP 400 with a message instead of silently falling back.
+
+### Authentication
+
+Same as every YOURLS API action, one of:
+
+- `signature=<token>`: permanent token (see *Tools* in the admin area)
+- `signature=<hash>&timestamp=<unix time>`: time-limited signature, `hash = sha256(timestamp . token)`
+- `username=<name>&password=<password>`
+
+Without valid credentials: `{"message":"Please log in","errorCode":"403"}`. Like the dashboard, the action refuses on public installs (HTTP 403).
+
+### Example
+
+```
+curl "https://sho.rt/yourls-api.php?action=analytics&format=json&signature=TOKEN&range=7d&country=DE&sections=kpis,referrer_groups,top_links"
+```
+
+```json
+{
+  "analytics": {
+    "meta": {
+      "api_version": 1,
+      "generated_at": "2026-11-30T21:45:30Z",
+      "timezone_offset_hours": 0,
+      "period": { "range": "7d", "from": "2026-11-23T21:45:30Z", "to": "2026-11-30T21:45:30Z", "previous_from": "2026-11-16T21:45:29Z" },
+      "filters": { "bots": "human", "country": "DE" },
+      "sections": ["kpis", "referrer_groups", "top_links"]
+    },
+    "kpis": {
+      "short_links": { "value": 3, "trend_percent": -57.14 },
+      "clicks": { "value": 235, "trend_percent": -10.39 },
+      "unique_clicks_estimated": { "value": 235, "trend_percent": -10.39 },
+      "links_without_clicks_percent": { "value": 28, "trend_percent": -6.34 },
+      "bot_share_percent": { "value": 18.38, "trend_percent": 6.89 }
+    },
+    "referrer_groups": [ { "group": "social", "clicks": 82 }, { "group": "search", "clicks": 71 } ],
+    "top_links": [ { "keyword": "abc", "title": "Example", "url": "https://example.org/", "short_url": "https://sho.rt/abc", "clicks": 24 } ]
+  },
+  "statusCode": "200",
+  "message": "success"
+}
+```
+
+`trend_percent` is `null` when there is no comparison (period `all`, or the previous period had no data).
+
+PowerShell:
+
+```powershell
+$r = Invoke-RestMethod "https://sho.rt/yourls-api.php" -Body @{
+  action = 'analytics'; format = 'json'; signature = $token
+  range = '30d'; sections = 'kpis,series,top_links'
+}
+$r.analytics.kpis.clicks.value
+```
+
 ## Privacy
 
 - The page shows **no IP addresses**, but it exposes link data, referrers and click statistics, and its settings can be changed. On a **public** install (`YOURLS_PRIVATE = false`) the YOURLS admin area needs no login, so the plugin **refuses to run there**: the page answers HTTP 403 with the notice *The statistics page is only available on private installs*, and settings cannot be saved. This also applies when another plugin makes the install public through the `is_private` filter. On a private install the normal YOURLS login protects the page.
@@ -123,6 +204,7 @@ plugin.php               hooks, reading filters, loading data, saving settings
 includes/Classifier.php  bot, referrer, UTM, user-agent and Fediverse classification (pure functions)
 includes/Metrics.php     all key figures and aggregations (pure functions)
 includes/View.php        HTML output and chart data (JSON)
+includes/Api.php         API action "analytics" (parameters in, language-neutral JSON out)
 includes/I18n.php        German/English texts, language detection, number formats
 assets/stats.js          charts (ECharts), drill-down, layout, theme
 assets/stats.css         layout and small additions on top of Basecoat

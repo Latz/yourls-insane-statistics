@@ -35,10 +35,13 @@ require_once __DIR__ . '/includes/I18n.php';
 require_once __DIR__ . '/includes/Classifier.php';
 require_once __DIR__ . '/includes/Metrics.php';
 require_once __DIR__ . '/includes/View.php';
+require_once __DIR__ . '/includes/Api.php';
 
 yourls_add_action( 'plugins_loaded', [ 'StatsPlugin', 'register_page' ] );
 // "load-<slug>" feuert vor yourls_html_head(): eigene Seite statt YOURLS-Admin-Layout (Basecoat-Basisstyles würden es verbiegen).
 yourls_add_action( 'load-stats', [ 'StatsPlugin', 'page' ] );
+// API-Aktion "analytics": dieselben Kennzahlen als JSON/XML (z. B. für eine Desktop-App); Details in includes/Api.php.
+yourls_add_filter( 'api_actions', [ 'StatsApi', 'register_action' ] );
 
 final class StatsPlugin {
 
@@ -105,27 +108,43 @@ final class StatsPlugin {
             $notice = StatsI18n::t( 'Einstellungen gespeichert.' );
         }
 
-        $bots      = self::bot_patterns();
-        $own_hosts = self::own_hosts();
-        $f         = self::filters( $_GET, time(), yourls_get_time_offset() * 3600 );
-        $links     = self::load_links();
-        $clicks    = self::load_clicks( self::load_from( $f ) );
-        $result    = StatsMetrics::compute( $links, $clicks, $f, $bots, $own_hosts );
-        $result['lifecycle'] = StatsMetrics::lifecycle( self::load_lifecycle( $f['offset'] ), $result['link_by_kw'], $f, $bots );
+        $report = self::report( $_GET );
+        $links  = $report['links'];
 
         $all_domains = array_unique( array_map( static fn( $l ) => StatsClassifier::host( $l['url'] ), $links ) );
         sort( $all_domains );
 
-        StatsView::render( $result, $f, [
+        StatsView::render( $report['result'], $report['filters'], [
             'domains'   => array_filter( $all_domains ),
             'links'     => array_column( $links, null, 'keyword' ),
-            'bots'      => $bots,
-            'own_hosts' => $own_hosts,
+            'bots'      => $report['bots'],
+            'own_hosts' => $report['own_hosts'],
             'status'    => (array) yourls_apply_filter( 'stats_link_status', [] ),
             'assets'    => yourls_plugin_url( __DIR__ ) . '/assets',
             'version'   => (string) max( filemtime( __DIR__ . '/assets/stats.js' ), filemtime( __DIR__ . '/assets/stats.css' ) ),
             'notice'    => $notice,
         ] );
+    }
+
+    /**
+     * Lädt die Daten und berechnet alle Kennzahlen für eine Filter-Anfrage (gemeinsam für Seite und API).
+     *
+     * @param array<string, mixed> $query     Filterparameter wie bei filters() ($_GET der Seite bzw. von StatsApi aufbereitet).
+     * @param bool                 $lifecycle false lässt die zusätzliche Abfrage für Lebenszyklus/Kalender weg (API ohne diese Abschnitte).
+     * @param int|null             $now       Jetzt (Unix, UTC); Standard: time().
+     * @return array{filters:array<string, mixed>, result:array<string, mixed>, links:array<int, array<string, mixed>>, bots:string[], own_hosts:string[]}
+     */
+    public static function report( array $query, bool $lifecycle = true, ?int $now = null ): array {
+        $bots      = self::bot_patterns();
+        $own_hosts = self::own_hosts();
+        $f         = self::filters( $query, $now ?? time(), yourls_get_time_offset() * 3600 );
+        $links     = self::load_links();
+        $clicks    = self::load_clicks( self::load_from( $f ) );
+        $result    = StatsMetrics::compute( $links, $clicks, $f, $bots, $own_hosts );
+        if ( $lifecycle ) {
+            $result['lifecycle'] = StatsMetrics::lifecycle( self::load_lifecycle( $f['offset'] ), $result['link_by_kw'], $f, $bots );
+        }
+        return [ 'filters' => $f, 'result' => $result, 'links' => $links, 'bots' => $bots, 'own_hosts' => $own_hosts ];
     }
 
     /**

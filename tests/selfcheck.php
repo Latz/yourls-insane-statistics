@@ -6,6 +6,7 @@
 require __DIR__ . '/../includes/I18n.php';
 require __DIR__ . '/../includes/Classifier.php';
 require __DIR__ . '/../includes/Metrics.php';
+require __DIR__ . '/../includes/Api.php';
 
 ini_set( 'assert.exception', '1' );
 
@@ -219,5 +220,33 @@ if ( class_exists( 'Locale' ) ) {
     assert( StatsI18n::country( 'DE' ) === 'Deutschland' && StatsI18n::country( 'US' ) === 'Vereinigte Staaten' );
 }
 assert( StatsI18n::t( 'Klicks' ) === 'Klicks' && StatsI18n::num( 1234.5, 1 ) === '1.234,5' );
+
+// API: Parameter übersetzen und prüfen (ohne range=custom, das braucht YOURLS)
+[ $q, $secs ] = StatsApi::parse( [ 'range' => '7d', 'referrer_group' => 'search', 'device' => 'mobile', 'country' => 'unknown', 'os' => 'unknown', 'utm_source' => '(none)', 'link' => 'abc' ] );
+assert( $q['ref'] === 'Suchmaschinen' && $q['device'] === 'Mobil' && $q['country'] === 'Unbekannt' && $q['os'] === 'Unbekannt' && $q['utm_source'] === '(keine)' && $q['keyword'] === 'abc' );
+assert( ! in_array( 'calendar', $secs, true ) && in_array( 'kpis', $secs, true ) );                       // Kalender nur auf Wunsch
+assert( in_array( 'calendar', StatsApi::parse( [ 'sections' => 'all' ] )[1], true ) );
+assert( StatsApi::parse( [ 'sections' => 'kpis, series,kpis' ] )[1] === [ 'kpis', 'series' ] );
+assert( is_string( StatsApi::parse( [ 'sections' => 'kpis,nope' ] ) ) && str_contains( StatsApi::parse( [ 'sections' => 'nope' ] ), 'nope' ) );
+assert( is_string( StatsApi::parse( [ 'range' => 'yesterday' ] ) ) && is_string( StatsApi::parse( [ 'bots' => 'x' ] ) ) );
+assert( is_string( StatsApi::parse( [ 'country' => [ 'DE' ] ] ) ) );                                         // Array statt Text → 400
+
+// API: Antwort bauen (Codes statt deutscher Kategorien, JSON-tauglich, nur gewünschte Abschnitte)
+$ar = StatsMetrics::compute( $dl, $dc, $df + [ 'range' => '7d', 'bots' => 'all' ], $B, $own );
+$ar['lifecycle'] = StatsMetrics::lifecycle( $lrows, $llinks, [ 'now' => $now, 'offset' => 0, 'bots' => 'all' ], $B );
+$rep  = [ 'filters' => $df + [ 'range' => '7d', 'country' => 'Unbekannt', 'device' => 'Mobil' ], 'result' => $ar, 'links' => $dl ];
+$full = StatsApi::build( $rep, array_keys( StatsApi::SECTIONS ), static fn( $kw ) => "https://sho.rt/$kw" );
+json_encode( $full, JSON_THROW_ON_ERROR );
+assert( array_keys( $full ) === [ 'meta', ...array_keys( StatsApi::SECTIONS ) ] );
+assert( $full['meta']['api_version'] === 1 && $full['meta']['filters'] === [ 'bots' => 'all', 'country' => 'unknown', 'device' => 'mobile' ] );
+assert( $full['kpis']['clicks'] === [ 'value' => 3, 'trend_percent' => null ] );
+assert( array_column( $full['referrer_groups'], 'group' ) === [ 'direct', 'social' ] || array_column( $full['referrer_groups'], 'group' ) === [ 'social', 'direct' ] );
+assert( in_array( [ 'country' => null, 'clicks' => 1 ], $full['countries'], true ) );                        // "Unbekannt" → null
+assert( array_column( $full['devices'], 'name' ) === [ 'desktop', 'mobile' ] );
+assert( $full['top_links'][0]['short_url'] === 'https://sho.rt/a' && $full['top_links'][0]['clicks'] === 2 );
+assert( array_column( $full['lifecycle']['first_click']['buckets'], 'bucket' ) === [ 'le_1h', 'h1_h24', 'd1_d7', 'gt_d7', 'never' ] );
+assert( $full['calendar']['days'][0] === [ 'date' => '2026-01-01', 'clicks' => 50 ] );
+$part = StatsApi::build( $rep, [ 'kpis', 'devices' ], static fn( $kw ) => $kw );
+assert( array_keys( $part ) === [ 'meta', 'kpis', 'devices' ] );
 
 echo "OK\n";
