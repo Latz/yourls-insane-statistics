@@ -2,9 +2,12 @@
 /**
  * Klassifizierung einzelner Werte: Bot-Erkennung, Referrer-Gruppen, UTM-Parameter, Ziel-Domain, User-Agent.
  *
- * Reine Funktionen ohne YOURLS-Abhängigkeit, damit tests/selfcheck.php sie ohne Datenbank prüfen kann.
+ * Reine Funktionen ohne YOURLS-Abhängigkeit, damit sie sich ohne Datenbank testen lassen (tests/phpunit/tests/ClassifierTest.php).
  */
 
+/**
+ * Klassifizierung einzelner Werte (Bots, Referrer, UTM, User-Agents, Fediverse).
+ */
 final class StatsClassifier {
 
     /** Standardliste für Bots/Link-Previewer (Teilstrings, ohne Groß-/Kleinschreibung); im Admin änderbar. */
@@ -139,7 +142,7 @@ final class StatsClassifier {
     /**
      * Gerätetyp, OS und Browser aus dem User-Agent.
      *
-     * ponytail: Heuristik per Teilstring, deckt die großen Browser ab; für Detailtiefe eine UA-Parser-Bibliothek nehmen.
+     * Grenze – ponytail: Heuristik per Teilstring, deckt die großen Browser ab; für Detailtiefe eine UA-Parser-Bibliothek nehmen.
      *
      * @param string $ua User-Agent.
      * @return array{device:string, os:string, browser:string}

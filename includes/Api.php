@@ -11,6 +11,9 @@
  * ("Suchmaschinen", "Unbekannt" …); die API liefert und akzeptiert dafür feste englische Codes.
  */
 
+/**
+ * API-Aktion "analytics".
+ */
 final class StatsApi {
 
     /** Version des Antwortformats (meta.api_version); steigt bei inkompatiblen Änderungen. */
@@ -21,16 +24,39 @@ final class StatsApi {
      * Der Kalender ist groß (ein Eintrag je Tag mit Klicks) und daher nur auf Wunsch dabei.
      */
     public const SECTIONS = [
-        'kpis' => true, 'series' => true, 'heatmap' => true, 'decay' => true, 'top_links' => true, 'top_links_all' => true,
-        'trending' => true, 'domains' => true, 'utm' => true, 'referrer_groups' => true, 'referrer_sites' => true,
-        'countries' => true, 'devices' => true, 'os' => true, 'browsers' => true, 'fediverse' => true, 'concentration' => true,
-        'device_hour' => true, 'referrer_device' => true, 'lifecycle' => true, 'calendar' => false,
+        'kpis'            => true,
+        'series'          => true,
+        'heatmap'         => true,
+        'decay'           => true,
+        'top_links'       => true,
+        'top_links_all'   => true,
+        'trending'        => true,
+        'domains'         => true,
+        'utm'             => true,
+        'referrer_groups' => true,
+        'referrer_sites'  => true,
+        'countries'       => true,
+        'devices'         => true,
+        'os'              => true,
+        'browsers'        => true,
+        'fediverse'       => true,
+        'concentration'   => true,
+        'device_hour'     => true,
+        'referrer_device' => true,
+        'lifecycle'       => true,
+        'calendar'        => false,
     ];
 
     /** Interne Referrer-Gruppe => API-Code. */
     private const REFERRER_CODES = [
-        'Direct / Dark Social' => 'direct', 'Suchmaschinen' => 'search', 'Fediverse/Mastodon' => 'fediverse', 'Bluesky' => 'bluesky',
-        'Social Media' => 'social', 'Eigene Domains' => 'own', 'Sonstige Websites' => 'other', 'Unbekannt' => 'unknown',
+        'Direct / Dark Social' => 'direct',
+        'Suchmaschinen'        => 'search',
+        'Fediverse/Mastodon'   => 'fediverse',
+        'Bluesky'              => 'bluesky',
+        'Social Media'         => 'social',
+        'Eigene Domains'       => 'own',
+        'Sonstige Websites'    => 'other',
+        'Unbekannt'            => 'unknown',
     ];
 
     /** Interner Gerätetyp => API-Code. */
@@ -108,8 +134,12 @@ final class StatsApi {
         // Codes der API → interne Werte der Seite (unbekannte Werte werden unverändert durchgereicht und filtern nichts Passendes).
         $unknown = static fn( string $v, string $internal ): string => strtolower( $v ) === 'unknown' ? $internal : $v;
         $query   = [
-            'range'   => $s( 'range' ), 'start' => $s( 'start' ), 'end' => $s( 'end' ), 'bots' => $s( 'bots' ),
-            'domain'  => $s( 'domain' ), 'keyword' => $s( 'link' ),
+            'range'   => $s( 'range' ),
+            'start'   => $s( 'start' ),
+            'end'     => $s( 'end' ),
+            'bots'    => $s( 'bots' ),
+            'domain'  => $s( 'domain' ),
+            'keyword' => $s( 'link' ),
             'ref'     => array_flip( self::REFERRER_CODES )[ $s( 'referrer_group' ) ] ?? $s( 'referrer_group' ),
             'refhost' => $s( 'referrer_site' ),
             'country' => $unknown( strtoupper( $s( 'country' ) ), 'Unbekannt' ),
@@ -144,12 +174,15 @@ final class StatsApi {
     /**
      * Baut die Antwort aus dem Ergebnis von StatsPlugin::report().
      *
-     * Reine Funktion ohne YOURLS-Aufrufe (die Kurz-URL kommt über $short_url), damit tests/selfcheck.php sie prüfen kann.
+     * Reine Funktion ohne YOURLS-Aufrufe (die Kurz-URL kommt über $short_url), damit sie sich ohne YOURLS testen lässt (tests/phpunit/tests/ApiTest.php).
      *
-     * @param array{filters:array<string, mixed>, result:array<string, mixed>, links:array<int, array<string, mixed>>} $report Ergebnis von StatsPlugin::report().
-     * @param string[]                                                                                                  $sections Gewünschte Abschnitte (Schlüssel aus SECTIONS).
-     * @param callable(string):string                                                                                   $short_url Keyword → vollständige Kurz-URL.
+     * @param array<string, mixed> $report    Ergebnis von StatsPlugin::report() (filters, result, links).
+     * @param string[]             $sections  Gewünschte Abschnitte (Schlüssel aus SECTIONS).
+     * @param callable             $short_url Keyword → vollständige Kurz-URL.
+     * @phpstan-param array{filters:array<string, mixed>, result:array<string, mixed>, links:array<int, array<string, mixed>>} $report
+     * @phpstan-param callable(string):string $short_url
      * @return array<string, mixed>
+     * @throws InvalidArgumentException Bei einem unbekannten Abschnitt.
      */
     public static function build( array $report, array $sections, callable $short_url ): array {
         $f  = $report['filters'];
@@ -168,7 +201,7 @@ final class StatsApi {
             'short_url' => $short_url( $kw ),
         ];
         // Zähltabelle Name => Anzahl → Liste von Objekten (JSON-Objekte hätten keine feste Reihenfolge).
-        $rows = static function ( array $counts, string $key, ?callable $map = null, string $value = 'clicks' ): array {
+        $rows      = static function ( array $counts, string $key, ?callable $map = null, string $value = 'clicks' ): array {
             $out = [];
             foreach ( $counts as $name => $n ) {
                 $out[] = [ $key => $map ? $map( (string) $name ) : (string) $name, $value => $n ];
@@ -182,11 +215,28 @@ final class StatsApi {
             }
             return $out;
         };
-        $unknown = static fn( string $v ): string => $v === 'Unbekannt' ? 'unknown' : $v;
-        $kpi     = static fn( array $k, bool $float = false ) => [
-            'value'         => $float ? round( (float) $k['value'], 2 ) : (int) $k['value'],
+        $unknown   = static fn( string $v ): string => $v === 'Unbekannt' ? 'unknown' : $v;
+        $kpi       = static fn( array $k, bool $as_float = false ) => [
+            'value'         => $as_float ? round( (float) $k['value'], 2 ) : (int) $k['value'],
             'trend_percent' => $k['trend'] === null ? null : round( (float) $k['trend'], 2 ),
         ];
+
+        // Gesetzte Filter (leere Werte weglassen), mit API-Codes statt interner Kategorien.
+        $set_filters = [
+            'bots'           => $f['bots'],
+            'domain'         => $f['domain'],
+            'link'           => $f['keyword'],
+            'referrer_group' => ( $f['ref'] ?? '' ) !== '' ? $code( self::REFERRER_CODES, $f['ref'] ) : '',
+            'referrer_site'  => $f['refhost'] ?? '',
+            'country'        => ( $f['country'] ?? '' ) !== '' ? $unknown( $f['country'] ) : '',
+            'device'         => ( $f['device'] ?? '' ) !== '' ? $code( self::DEVICE_CODES, $f['device'] ) : '',
+            'os'             => ( $f['os'] ?? '' ) !== '' ? $unknown( $f['os'] ) : '',
+            'browser'        => ( $f['browser'] ?? '' ) !== '' ? $unknown( $f['browser'] ) : '',
+            'utm_source'     => $f['utm_source'] ?? '',
+            'utm_medium'     => $f['utm_medium'] ?? '',
+            'utm_campaign'   => $f['utm_campaign'] ?? '',
+        ];
+        $filters     = array_filter( $set_filters, static fn( $v ) => '' !== $v );
 
         $data = [
             'meta' => [
@@ -194,20 +244,7 @@ final class StatsApi {
                 'generated_at'          => $iso( $f['now'] ),
                 'timezone_offset_hours' => intdiv( $f['offset'], 3600 ),
                 'period'                => [ 'range' => $f['range'], 'from' => $iso( $f['from'] ), 'to' => $iso( $f['to'] - 1 ), 'previous_from' => $iso( $f['prev_from'] ) ],
-                'filters'               => array_filter( [
-                    'bots'           => $f['bots'],
-                    'domain'         => $f['domain'],
-                    'link'           => $f['keyword'],
-                    'referrer_group' => ( $f['ref'] ?? '' ) !== '' ? $code( self::REFERRER_CODES, $f['ref'] ) : '',
-                    'referrer_site'  => $f['refhost'] ?? '',
-                    'country'        => ( $f['country'] ?? '' ) !== '' ? $unknown( $f['country'] ) : '',
-                    'device'         => ( $f['device'] ?? '' ) !== '' ? $code( self::DEVICE_CODES, $f['device'] ) : '',
-                    'os'             => ( $f['os'] ?? '' ) !== '' ? $unknown( $f['os'] ) : '',
-                    'browser'        => ( $f['browser'] ?? '' ) !== '' ? $unknown( $f['browser'] ) : '',
-                    'utm_source'     => $f['utm_source'] ?? '',
-                    'utm_medium'     => $f['utm_medium'] ?? '',
-                    'utm_campaign'   => $f['utm_campaign'] ?? '',
-                ], static fn( $v ) => $v !== '' ),
+                'filters'               => $filters,
                 'sections'              => array_values( $sections ),
             ],
         ];
@@ -215,11 +252,11 @@ final class StatsApi {
         foreach ( $sections as $section ) {
             $data[ $section ] = match ( $section ) {
                 'kpis'    => [
-                    'short_links'                => $kpi( $r['kpis']['links'] ),
-                    'clicks'                     => $kpi( $r['kpis']['clicks'] ),
-                    'unique_clicks_estimated'    => $kpi( $r['kpis']['unique'] ),
+                    'short_links'                  => $kpi( $r['kpis']['links'] ),
+                    'clicks'                       => $kpi( $r['kpis']['clicks'] ),
+                    'unique_clicks_estimated'      => $kpi( $r['kpis']['unique'] ),
                     'links_without_clicks_percent' => $kpi( $r['kpis']['zero_share'], true ),
-                    'bot_share_percent'          => $kpi( $r['kpis']['bot_share'], true ),
+                    'bot_share_percent'            => $kpi( $r['kpis']['bot_share'], true ),
                 ],
                 'series'  => [
                     'unit'   => $r['series']['unit'],
@@ -227,11 +264,11 @@ final class StatsApi {
                 ],
                 'heatmap' => [ 'weekdays' => [ 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun' ], 'matrix' => $r['heatmap'] ],
                 'decay'   => [
-                    'clicks'                => $r['decay']['n'],
-                    'within_1h_percent'     => $r2( $r['decay']['h1'] ),
-                    'within_24h_percent'    => $r2( $r['decay']['h24'] ),
-                    'within_7d_percent'     => $r2( $r['decay']['d7'] ),
-                    'half_life_seconds'     => $r['decay']['half_life'],
+                    'clicks'             => $r['decay']['n'],
+                    'within_1h_percent'  => $r2( $r['decay']['h1'] ),
+                    'within_24h_percent' => $r2( $r['decay']['h24'] ),
+                    'within_7d_percent'  => $r2( $r['decay']['d7'] ),
+                    'half_life_seconds'  => $r['decay']['half_life'],
                 ],
                 'top_links'     => $link_rows( $r['top_range'] ),
                 'top_links_all' => $link_rows( $r['top_all'] ),
@@ -244,14 +281,14 @@ final class StatsApi {
                 'utm'             => array_map( static fn( $c ) => $rows( $c, 'value', static fn( $v ) => $v === '(keine)' ? '(none)' : $v ), $r['utm'] ),
                 'referrer_groups' => $rows( $r['referrers'], 'group', static fn( $g ) => $code( self::REFERRER_CODES, $g ) ),
                 'referrer_sites'  => [
-                    'sites'              => array_map(
+                    'sites'            => array_map(
                         static fn( $host, $h ) => [ 'site' => (string) $host, 'group' => $code( self::REFERRER_CODES, $h['group'] ), 'clicks' => $h['n'] ],
                         array_keys( $r['ref_hosts']['hosts'] ),
                         array_values( $r['ref_hosts']['hosts'] )
                     ),
-                    'sites_total'        => $r['ref_hosts']['distinct'],
-                    'with_referrer'      => $r['ref_hosts']['referred'],
-                    'without_referrer'   => $r['ref_hosts']['none'],
+                    'sites_total'      => $r['ref_hosts']['distinct'],
+                    'with_referrer'    => $r['ref_hosts']['referred'],
+                    'without_referrer' => $r['ref_hosts']['none'],
                 ],
                 'countries' => array_map(
                     static fn( $c, $n ) => [ 'country' => $c === 'Unbekannt' ? null : (string) $c, 'clicks' => $n ],
@@ -270,14 +307,14 @@ final class StatsApi {
                     'software'       => $rows( $r['fediverse']['software'], 'software', null, 'instances' ),
                 ],
                 'concentration' => [
-                    'links'                 => $r['pareto']['links'],
-                    'clicks'                => $r['pareto']['clicks'],
-                    'links_for_80_percent'  => $r2( $r['pareto']['links_for_80'] ),
-                    'top10_percent_share'   => $r2( $r['pareto']['top10_share'] ),
-                    'curve'                 => $r['pareto']['curve'],
+                    'links'                => $r['pareto']['links'],
+                    'clicks'               => $r['pareto']['clicks'],
+                    'links_for_80_percent' => $r2( $r['pareto']['links_for_80'] ),
+                    'top10_percent_share'  => $r2( $r['pareto']['top10_share'] ),
+                    'curve'                => $r['pareto']['curve'],
                 ],
                 'device_hour' => [
-                    'devices' => array_map( static fn( $d ) => $code( self::DEVICE_CODES, $d ), array_keys( $r['cross']['device_hour'] ) ),
+                    'devices' => array_map( static fn( $d ) => $code( self::DEVICE_CODES, (string) $d ), array_keys( $r['cross']['device_hour'] ) ),
                     'matrix'  => array_values( $r['cross']['device_hour'] ),
                 ],
                 'referrer_device' => array_map(
@@ -294,12 +331,12 @@ final class StatsApi {
                         'median_seconds' => $lc['first_click_median'],
                         'buckets'        => $rows( $lc['first_click'], 'bucket', static fn( $b ) => self::FIRST_CLICK_CODES[ $b ] ?? $b, 'links' ),
                     ],
-                    'dormant'   => [
+                    'dormant'     => [
                         'days'  => StatsMetrics::DORMANT_DAYS,
                         'count' => $lc['dormant_count'],
                         'links' => array_map( static fn( $kw, $d ) => $link( (string) $kw ) + [ 'clicks' => $d['total'], 'last_click' => $iso( $d['last'] ) ], array_keys( $lc['dormant'] ), array_values( $lc['dormant'] ) ),
                     ],
-                    'evergreen' => [
+                    'evergreen'   => [
                         'months' => $lc['months'],
                         'count'  => $lc['evergreen_count'],
                         'links'  => array_map( static fn( $kw, $e ) => $link( (string) $kw ) + [ 'clicks' => $e['total'], 'clicks_per_month' => $e['months'] ], array_keys( $lc['evergreen'] ), array_values( $lc['evergreen'] ) ),
@@ -309,6 +346,7 @@ final class StatsApi {
                     'note' => 'Whole lifetime, ignores the period; honours bots, domain, link and UTM filters only',
                     'days' => $rows( $lc['calendar']['days'], 'date' ),
                 ],
+                default => throw new InvalidArgumentException( "Unknown section: $section" ),
             };
         }
         return $data;

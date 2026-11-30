@@ -185,13 +185,16 @@ The selected period is loaded and calculated in PHP on every page view. Lifetime
 
 ## Development
 
-Run the self-check (classification, metrics, filters, language detection, formatting; no database or framework needed):
+The plugin is checked with PHPUnit, PHPCS (WordPress standards adapted to the YOURLS core style, see `phpcs.xml.dist`) and PHPStan (level 8). One-time setup: `composer install` in `tests/phpunit`, and `phpcs` with the WordPress standards in your `PATH`.
 
 ```
-php -d zend.assertions=1 tests/selfcheck.php
+make test       # PHPUnit
+make coverage   # PHPUnit with a line coverage summary (needs PCOV)
+make lint       # PHPCS + PHPStan
+make check      # everything, with one Markdown report per check in reports/
 ```
 
-Check the protection of public installs (needs the plugin inside a YOURLS install; simulates a public install and an attempt to save settings, prints `OK`):
+The pure parts (classifier, metrics, API response, translations) are tested without any data. Tests for filters, the shared report, the API action and the rendered page run against your YOURLS install and only read from it. The check that public installs are refused also runs as a script (it simulates a public install and an attempt to save settings, and prints `OK`):
 
 ```
 php tests/guard.php
@@ -210,8 +213,11 @@ assets/stats.js          charts (ECharts), drill-down, layout, theme
 assets/stats.css         layout and small additions on top of Basecoat
 assets/vendor/           ECharts, Basecoat UI, world map data (see below)
 tools/build-world.cjs    regenerates assets/vendor/world.json
-tests/selfcheck.php      unit checks without a database
+tests/phpunit/          PHPUnit tests and Composer setup (PHPUnit, PHPStan)
 tests/guard.php          protection of public installs (needs a YOURLS install)
+phpcs.xml.dist           coding standard rules
+phpstan.neon             static analysis configuration
+Makefile, check-all.sh   run the checks
 ```
 
 Texts are written in German in the source and translated through the table in `includes/I18n.php`; a missing translation falls back to the German text.

@@ -1,0 +1,14 @@
+# YOURLS core functions are discovered from the YOURLS install three levels up (plugin → plugins → user → YOURLS).
+parameters:
+    level: 8
+    paths:
+        - plugin.php
+        - includes
+    scanDirectories:
+        - ../../../includes
+    excludePaths:
+        # Fallbacks für alte PHP-Versionen (u. a. json_encode mit nur einem Parameter): PHP 8.1+ hat die echten Funktionen.
+        analyseAndScan:
+            - ../../../includes/functions-compat.php
+    bootstrapFiles:
+        - tests/phpstan-constants.php

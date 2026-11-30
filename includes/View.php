@@ -6,20 +6,37 @@
  * assets/stats.js zeichnet daraus die Diagramme. Keine Berechnung hier außer Formatierung.
  */
 
+/**
+ * HTML-Ausgabe der Statistikseite.
+ */
 final class StatsView {
 
-    /** Verteilungs-Diagramme: Schlüssel im JSON => Titel (deutsch, übersetzt bei Ausgabe). */
     /**
      * Gruppen fürs Menü "Diagramme": Karten-ID bzw. ID-Präfix (endet auf "*") => Gruppe.
      * Erste Übereinstimmung gewinnt; nicht gelistete Karten landen in "links".
      */
     private const GROUPS = [
-        'series' => 'time', 'calendar' => 'time', 'heatmap' => 'time', 'crossHour' => 'time', 'decay' => 'time', 'dist:first_click' => 'time',
-        'map' => 'origin', 'dist:referrers' => 'origin', 'dist:ref_hosts' => 'origin', 'dist:countries' => 'origin', 'crossRef' => 'origin', 'utm' => 'origin',
-        'dist:utm_*' => 'origin', 'fediverse' => 'origin', 'dist:fedi_*' => 'origin',
-        'dist:device' => 'tech', 'dist:os' => 'tech', 'dist:browser' => 'tech',
+        'series'           => 'time',
+        'calendar'         => 'time',
+        'heatmap'          => 'time',
+        'crossHour'        => 'time',
+        'decay'            => 'time',
+        'dist:first_click' => 'time',
+        'map'              => 'origin',
+        'dist:referrers'   => 'origin',
+        'dist:ref_hosts'   => 'origin',
+        'dist:countries'   => 'origin',
+        'crossRef'         => 'origin',
+        'utm'              => 'origin',
+        'dist:utm_*'       => 'origin',
+        'fediverse'        => 'origin',
+        'dist:fedi_*'      => 'origin',
+        'dist:device'      => 'tech',
+        'dist:os'          => 'tech',
+        'dist:browser'     => 'tech',
     ];
 
+    /** Verteilungs-Diagramme: Schlüssel im JSON => Titel (deutsch, übersetzt bei Ausgabe). */
     private const DISTRIBUTIONS = [
         'top_range'    => 'Top-Links im Zeitraum',
         'top_all'      => 'Top-Links gesamt (Zähler)',
@@ -44,11 +61,11 @@ final class StatsView {
      * @return void
      */
     public static function render( array $r, array $f, array $ctx ): void {
-        $data   = self::chart_data( $r );
+        $data = self::chart_data( $r );
         // "Heute" in Ortszeit als Ende des rollierenden Kalenderjahrs.
         $data['calendar']['today'] = gmdate( 'Y-m-d', $f['now'] + $f['offset'] );
-        $assets = $ctx['assets'];
-        $ver    = rawurlencode( $ctx['version'] );
+        $assets                    = $ctx['assets'];
+        $ver                       = rawurlencode( $ctx['version'] );
 
         echo '<!doctype html><html lang="' . StatsI18n::lang() . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">';
         echo '<title>' . yourls_esc_html( StatsI18n::t( 'Statistik – YOURLS' ) ) . '</title>';
@@ -156,7 +173,7 @@ final class StatsView {
         $links = $r['link_by_kw'];
         // Kategorien ("Unbekannt", "Suchmaschinen" …) hier übersetzen; Domains, Länder-Codes usw. bleiben unverändert.
         // $param = Filter, den ein Klick auf den Balken setzt (Drill-down); der Wert ist die unübersetzte Kategorie.
-        $list  = static fn( array $counts, string $param = '' ): array => array_map(
+        $list = static fn( array $counts, string $param = '' ): array => array_map(
             static fn( $label, $n ) => [ 'name' => StatsI18n::t( (string) $label ), 'value' => $n ]
                 + ( $param !== '' ? [ 'f' => [ $param, (string) $label ] ] : [] ),
             array_keys( $counts ),
@@ -179,20 +196,20 @@ final class StatsView {
         );
 
         return [
-            'series'  => [
-                'unit'   => $r['series']['unit'],   // day|week: ein Klick auf einen Balken zeigt nur diesen Zeitraum
+            'series'   => [
+                'unit'   => $r['series']['unit'],   // Tag oder Woche: Ein Klick auf einen Balken zeigt nur diesen Zeitraum.
                 'labels' => array_keys( $buckets ),
                 'human'  => array_column( $buckets, 'human' ),
                 'bot'    => array_column( $buckets, 'bot' ),
                 'total'  => array_sum( array_map( static fn( $b ) => $b['human'] + $b['bot'], $buckets ) ),
             ],
-            'heatmap' => [
+            'heatmap'  => [
                 'data'     => $heat,
-                'max'      => max( array_map( 'max', $r['heatmap'] ) ),
+                'max'      => max( [ 0, ...array_map( 'max', $r['heatmap'] ) ] ),
                 'weekdays' => StatsI18n::weekdays(),
             ],
-            'decay'   => [ $r['decay']['h1'], $r['decay']['h24'], $r['decay']['d7'] ],
-            'map'     => [
+            'decay'    => [ $r['decay']['h1'], $r['decay']['h24'], $r['decay']['d7'] ],
+            'map'      => [
                 // Ländercode (ISO-Alpha-2) => Klicks; "Unbekannt" gehört auf keine Karte.
                 'items'   => array_map(
                     static fn( $code, $n ) => [ 'name' => (string) $code, 'value' => $n, 'f' => [ 'country', (string) $code ] ],
@@ -203,12 +220,12 @@ final class StatsView {
                 'total'   => array_sum( $r['countries'] ),
                 'unknown' => $r['countries']['Unbekannt'] ?? 0,
             ],
-            'dist'    => [
-                'top_range'    => $link_list( $r['top_range'] ),
-                'top_all'      => $link_list( $r['top_all'] ),
-                'referrers'    => $list( $r['referrers'], 'ref' ),
+            'dist'     => [
+                'top_range'      => $link_list( $r['top_range'] ),
+                'top_all'        => $link_list( $r['top_all'] ),
+                'referrers'      => $list( $r['referrers'], 'ref' ),
                 // Einzelne Websites: Gruppe als Zusatzzeile, Klick filtert auf die Website, Strg+Klick öffnet sie.
-                'ref_hosts'    => array_map(
+                'ref_hosts'      => array_map(
                     static fn( $host, $h ) => [
                         'name'     => (string) $host,
                         'value'    => $h['n'],
@@ -220,19 +237,19 @@ final class StatsView {
                     array_keys( $r['ref_hosts']['hosts'] ),
                     array_values( $r['ref_hosts']['hosts'] )
                 ),
-                'domains'      => $list( array_slice( $r['domains'], 0, 15, true ), 'domain' ),
+                'domains'        => $list( array_slice( $r['domains'], 0, 15, true ), 'domain' ),
                 // Ländernamen statt Codes; Code bleibt im Tooltip ("code") erkennbar.
-                'countries'    => array_map(
+                'countries'      => array_map(
                     static fn( $code, $n ) => [ 'name' => StatsI18n::country( (string) $code ), 'value' => $n, 'code' => (string) $code, 'f' => [ 'country', (string) $code ] ],
                     array_keys( array_slice( $r['countries'], 0, 20, true ) ),
                     array_values( array_slice( $r['countries'], 0, 20, true ) )
                 ),
-                'utm_source'   => $list( $r['utm']['utm_source'], 'utm_source' ),
-                'utm_medium'   => $list( $r['utm']['utm_medium'], 'utm_medium' ),
-                'utm_campaign' => $list( $r['utm']['utm_campaign'], 'utm_campaign' ),
-                'device'       => $list( $r['clients']['device'], 'device' ),
-                'os'           => $list( $r['clients']['os'], 'os' ),
-                'browser'      => $list( $r['clients']['browser'], 'browser' ),
+                'utm_source'     => $list( $r['utm']['utm_source'], 'utm_source' ),
+                'utm_medium'     => $list( $r['utm']['utm_medium'], 'utm_medium' ),
+                'utm_campaign'   => $list( $r['utm']['utm_campaign'], 'utm_campaign' ),
+                'device'         => $list( $r['clients']['device'], 'device' ),
+                'os'             => $list( $r['clients']['os'], 'os' ),
+                'browser'        => $list( $r['clients']['browser'], 'browser' ),
                 // Fediverse: Link => Instanzen, Instanz => Links (Klick öffnet die Instanz), Software => Instanzen.
                 'fedi_links'     => $link_list( $r['fediverse']['by_link'] ),
                 'fedi_instances' => array_map(
@@ -270,38 +287,38 @@ final class StatsView {
                 'evergreen'      => [ 'share' => false ],
             ],
             // Texte und Zahlenformat für stats.js.
-            'i18n'    => [
+            'i18n'     => [
                 'lang'      => StatsI18n::lang(),
                 'locale'    => StatsI18n::locale(),
                 'pctSuffix' => StatsI18n::pct_suffix(),
                 's'         => [
                     // Einheit hinter Zahlen ("235 clicks"); im Deutschen groß, im Englischen klein.
-                    'clicks'   => StatsI18n::lang() === 'en' ? 'clicks' : 'Klicks',
-                    'noClicks' => StatsI18n::t( 'keine Klicks' ),
-                    'short'    => StatsI18n::t( 'Kurz-URL' ),
-                    'd7'       => StatsI18n::t( '≤ 7 Tage' ),
-                    'mapError' => StatsI18n::t( 'Kartendaten konnten nicht geladen werden.' ),
-                    'paretoTip' => StatsI18n::t( '%1$s der Links bringen %2$s der Klicks' ),
-                    'paretoX'   => StatsI18n::t( 'Anteil der Links' ),
-                    'paretoY'   => StatsI18n::t( 'Anteil der Klicks' ),
-                    'equal'     => StatsI18n::t( 'Gleichverteilung' ),
-                    'calNone'   => StatsI18n::t( 'Keine Klicks in diesem Jahr.' ),
-                    'few'       => StatsI18n::t( 'zu wenige Klicks für eine Aussage' ),
-                    'ofRow'     => StatsI18n::t( 'der Klicks dieser Zeile' ),
-                    'total'     => StatsI18n::t( 'gesamt' ),
+                    'clicks'      => StatsI18n::lang() === 'en' ? 'clicks' : 'Klicks',
+                    'noClicks'    => StatsI18n::t( 'keine Klicks' ),
+                    'short'       => StatsI18n::t( 'Kurz-URL' ),
+                    'd7'          => StatsI18n::t( '≤ 7 Tage' ),
+                    'mapError'    => StatsI18n::t( 'Kartendaten konnten nicht geladen werden.' ),
+                    'paretoTip'   => StatsI18n::t( '%1$s der Links bringen %2$s der Klicks' ),
+                    'paretoX'     => StatsI18n::t( 'Anteil der Links' ),
+                    'paretoY'     => StatsI18n::t( 'Anteil der Klicks' ),
+                    'equal'       => StatsI18n::t( 'Gleichverteilung' ),
+                    'calNone'     => StatsI18n::t( 'Keine Klicks in diesem Jahr.' ),
+                    'few'         => StatsI18n::t( 'zu wenige Klicks für eine Aussage' ),
+                    'ofRow'       => StatsI18n::t( 'der Klicks dieser Zeile' ),
+                    'total'       => StatsI18n::t( 'gesamt' ),
                     'hiddenCount' => StatsI18n::t( '%d ausgeblendet' ),
                     'drill'       => StatsI18n::t( 'Klick: darauf filtern' ),
                     'drillLink'   => StatsI18n::t( 'Klick: filtern · Strg+Klick: Infoseite' ),
                     'drillDay'    => StatsI18n::t( 'Klick: nur diesen Zeitraum zeigen' ),
                     'drillSite'   => StatsI18n::t( 'Klick: filtern · Strg+Klick: Website öffnen' ),
-                    'groups'    => [
+                    'groups'      => [
                         'time'   => StatsI18n::t( 'Zeit' ),
                         'origin' => StatsI18n::t( 'Herkunft' ),
-                        'links'  => StatsI18n::t( 'Link-Auswertungen' ), // nicht 'Links': im Englischen schon die Einheit 'links'
+                        'links'  => StatsI18n::t( 'Link-Auswertungen' ), // Nicht 'Links': im Englischen schon die Einheit 'links'.
                         'tech'   => StatsI18n::t( 'Technik' ),
                     ],
-                    'light'    => StatsI18n::t( 'Helles Design' ),
-                    'dark'     => StatsI18n::t( 'Dunkles Design' ),
+                    'light'       => StatsI18n::t( 'Helles Design' ),
+                    'dark'        => StatsI18n::t( 'Dunkles Design' ),
                 ],
             ],
         ];
@@ -344,13 +361,13 @@ final class StatsView {
     /**
      * Filterformular (GET, damit Ansichten verlinkbar sind).
      *
-     * @param array<string, mixed>  $f       Aktive Filter.
-     * @param string[]              $domains Alle Ziel-Domains.
+     * @param array<string, mixed>                          $f       Aktive Filter.
+     * @param string[]                                      $domains Alle Ziel-Domains.
      * @param array<string, array{name:string, url:string}> $links Keyword => Name/Ziel (für die Link-Auswahl).
      * @return void
      */
     private static function filter_form( array $f, array $domains, array $links ): void {
-        $opt = static fn( string $value, string $label, string $current ): string =>
+        $opt    = static fn( string $value, string $label, string $current ): string =>
             '<option value="' . yourls_esc_attr( $value ) . '"' . ( $value === $current ? ' selected' : '' ) . '>' . yourls_esc_html( $label ) . '</option>';
         $select = static function ( string $name, string $label, array $options, string $current ) use ( $opt ): string {
             $html = '<div class="field"><label class="label" for="f-' . $name . '">' . yourls_esc_html( $label ) . '</label><select class="select" id="f-' . $name . '" name="' . $name . '">';
@@ -359,7 +376,7 @@ final class StatsView {
             }
             return $html . '</select></div>';
         };
-        $input = static fn( string $type, string $name, string $label, string $value ): string =>
+        $input  = static fn( string $type, string $name, string $label, string $value ): string =>
             '<div class="field"><label class="label" for="f-' . $name . '">' . yourls_esc_html( $label ) . '</label><input class="input" type="' . $type . '" id="f-' . $name . '" name="' . $name . '" value="' . yourls_esc_attr( $value ) . '"></div>';
 
         echo '<form method="get" class="card ystats-filter"><input type="hidden" name="page" value="' . StatsPlugin::SLUG . '">';
@@ -407,8 +424,15 @@ final class StatsView {
      */
     private static function drill_chips( array $f ): void {
         $labels = [
-            'ref' => 'Referrer', 'refhost' => 'Referrer-Website', 'country' => 'Land', 'device' => 'Gerätetyp', 'os' => 'Betriebssystem',
-            'browser' => 'Browser', 'utm_source' => 'utm_source', 'utm_medium' => 'utm_medium', 'utm_campaign' => 'utm_campaign',
+            'ref'          => 'Referrer',
+            'refhost'      => 'Referrer-Website',
+            'country'      => 'Land',
+            'device'       => 'Gerätetyp',
+            'os'           => 'Betriebssystem',
+            'browser'      => 'Browser',
+            'utm_source'   => 'utm_source',
+            'utm_medium'   => 'utm_medium',
+            'utm_campaign' => 'utm_campaign',
         ];
         $active = array_filter( StatsMetrics::DRILL_FILTERS, static fn( $k ) => ( $f[ $k ] ?? '' ) !== '' );
         if ( ! $active ) {
@@ -448,7 +472,11 @@ final class StatsView {
             $good  = $inverse ? $trend <= 0 : $trend >= 0;
             $badge = sprintf(
                 '<span class="badge" data-variant="outline" data-trend="%s" title="%s">%s%s%s</span>',
-                $good ? 'good' : 'bad', yourls_esc_attr( StatsI18n::t( 'gegenüber Vorperiode' ) ), $trend >= 0 ? '▲ +' : '▼ ', self::num( $trend, 1 ), StatsI18n::pct_suffix()
+                $good ? 'good' : 'bad',
+                yourls_esc_attr( StatsI18n::t( 'gegenüber Vorperiode' ) ),
+                $trend >= 0 ? '▲ +' : '▼ ',
+                self::num( $trend, 1 ),
+                StatsI18n::pct_suffix()
             );
         }
         echo '<div class="card ystats-kpi"><header><p class="card-description">' . yourls_esc_html( $label ) . '</p><h2 class="card-title">' . $value . '</h2></header><footer>' . $badge . '</footer></div>';
@@ -460,21 +488,23 @@ final class StatsView {
      * @param string $title    Titel.
      * @param string $chart    Diagramm-Schlüssel für stats.js (series, heatmap, decay, dist:<key>).
      * @param bool   $has_data false → Hinweis statt Diagramm.
-     * @param string $class    Zusatzklasse (z. B. "wide").
+     * @param string $css_class Zusatzklasse (z. B. "wide").
      * @param string $note     HTML unter dem Diagramm (bereits escaped).
      * @param int    $rows     Anzahl Balken (bestimmt die Höhe bei Verteilungen).
      * @param string $src      URL nachzuladender Daten (Weltkarte), sonst leer.
      * @return void
      */
-    private static function chart_card( string $title, string $chart, bool $has_data, string $class = '', string $note = '', int $rows = 0, string $src = '' ): void {
+    private static function chart_card( string $title, string $chart, bool $has_data, string $css_class = '', string $note = '', int $rows = 0, string $src = '' ): void {
         $body = $has_data
             ? sprintf(
                 '<div class="ystats-chart" data-chart="%s" role="img" aria-label="%s"%s%s></div>',
-                yourls_esc_attr( $chart ), yourls_esc_attr( StatsI18n::t( 'Diagramm: %s', $title ) ), $rows ? ' style="--rows:' . $rows . '"' : '',
+                yourls_esc_attr( $chart ),
+                yourls_esc_attr( StatsI18n::t( 'Diagramm: %s', $title ) ),
+                $rows ? ' style="--rows:' . $rows . '"' : '',
                 $src !== '' ? ' data-src="' . yourls_esc_attr( $src ) . '"' : ''
             ) . ( $note !== '' ? '<p class="ystats-note">' . $note . '</p>' : '' )
             : self::empty();
-        self::card( $title, $body, $class, $chart );
+        self::card( $title, $body, $css_class, $chart );
     }
 
     /**
@@ -484,12 +514,12 @@ final class StatsView {
      *
      * @param string $title Titel.
      * @param string $html  Inhalt (bereits escaped).
-     * @param string $class Zusatzklasse.
+     * @param string $css_class Zusatzklasse.
      * @param string $id    Stabile Karten-ID; Diagramm-Karten nutzen ihren Diagramm-Schlüssel.
      * @return void
      */
-    private static function card( string $title, string $html, string $class = '', string $id = '' ): void {
-        $grip = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="5" r="1.6"/><circle cx="15" cy="5" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="19" r="1.6"/><circle cx="15" cy="19" r="1.6"/></svg>';
+    private static function card( string $title, string $html, string $css_class = '', string $id = '' ): void {
+        $grip    = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="5" r="1.6"/><circle cx="15" cy="5" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="19" r="1.6"/><circle cx="15" cy="19" r="1.6"/></svg>';
         $cross   = '<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
         $actions = '<div class="card-action ystats-card-actions">'
             . '<button type="button" class="btn ystats-drag" data-variant="ghost" data-size="icon-sm" aria-label="'
@@ -497,7 +527,7 @@ final class StatsView {
             . '<button type="button" class="btn ystats-hide" data-variant="ghost" data-size="icon-sm" aria-label="'
             . yourls_esc_attr( StatsI18n::t( '„%s“ ausblenden', $title ) ) . '" title="' . yourls_esc_attr( StatsI18n::t( 'Ausblenden' ) ) . '">' . $cross . '</button>'
             . '</div>';
-        echo '<article class="card ' . yourls_esc_attr( $class ) . '" data-card="' . yourls_esc_attr( $id ) . '" data-group="' . self::group( $id ) . '"><header><h3 class="card-title">'
+        echo '<article class="card ' . yourls_esc_attr( $css_class ) . '" data-card="' . yourls_esc_attr( $id ) . '" data-group="' . self::group( $id ) . '"><header><h3 class="card-title">'
             . yourls_esc_html( $title ) . '</h3>' . $actions . '</header><section>' . $html . '</section></article>';
     }
 
@@ -537,7 +567,8 @@ final class StatsView {
     /**
      * Kreuzauswertungen für stats.js: Anteile je Zeile (Gerät bzw. Referrer-Gruppe) plus absolute Zahlen.
      *
-     * @param array{devices:string[], device_hour:array<string, int[]>, referrer_device:array<string, array<string, int>>} $cross
+     * @param array<string, mixed> $cross Ergebnis von StatsMetrics::cross() (devices, device_hour, referrer_device).
+     * @phpstan-param array{devices:string[], device_hour:array<string, int[]>, referrer_device:array<string, array<string, int>>} $cross
      * @return array<string, mixed>
      */
     private static function cross_data( array $cross ): array {
@@ -576,12 +607,18 @@ final class StatsView {
         $has  = $cross['devices'] !== [];
         $grey = StatsI18n::t( 'Grau = weniger als %d Klicks, zu wenig für eine Aussage.', StatsMetrics::CROSS_MIN_CLICKS );
         self::chart_card(
-            StatsI18n::t( 'Gerät × Tageszeit' ), 'crossHour', $has, 'wide',
+            StatsI18n::t( 'Gerät × Tageszeit' ),
+            'crossHour',
+            $has,
+            'wide',
             yourls_esc_html( StatsI18n::t( 'Anteil der Klicks je Gerätetyp nach Stunde (Ortszeit): Jede Zeile ergibt 100 %, so werden Unterschiede im Verhalten sichtbar – nicht nur, welches Gerät häufiger ist.' ) . ' ' . $grey ),
             count( $cross['devices'] )
         );
         self::chart_card(
-            StatsI18n::t( 'Referrer × Gerät' ), 'crossRef', $has, 'wide',
+            StatsI18n::t( 'Referrer × Gerät' ),
+            'crossRef',
+            $has,
+            'wide',
             yourls_esc_html( StatsI18n::t( 'Geräte-Mix je Herkunft: Jeder Balken ergibt 100 %.' ) . ' ' . $grey ),
             count( $cross['ref'] )
         );
@@ -629,16 +666,22 @@ final class StatsView {
      */
     private static function lifecycle_cards( array $r ): void {
         $pa   = $r['pareto'];
-        $note = $pa['links_for_80'] === null ? '' : yourls_esc_html( StatsI18n::t(
-            '%1$s der Links bringen 80 %% der Klicks; die Top 10 %% der Links bringen %2$s.',
-            self::pct( $pa['links_for_80'] ), self::pct( $pa['top10_share'] )
-        ) );
+        $note = $pa['links_for_80'] === null ? '' : yourls_esc_html(
+            StatsI18n::t(
+                '%1$s der Links bringen 80 %% der Klicks; die Top 10 %% der Links bringen %2$s.',
+                self::pct( $pa['links_for_80'] ),
+                self::pct( $pa['top10_share'] )
+            )
+        );
         self::chart_card( StatsI18n::t( 'Konzentration der Klicks' ), 'pareto', $pa['curve'] !== [], '', $note );
 
         $lc       = $r['lifecycle'];
         $lifetime = ' ' . StatsI18n::t( '(gesamte Laufzeit)' );
         self::chart_card(
-            StatsI18n::t( 'Zeit bis zum ersten Klick' ) . $lifetime, 'dist:first_click', array_sum( $lc['first_click'] ) > 0, '',
+            StatsI18n::t( 'Zeit bis zum ersten Klick' ) . $lifetime,
+            'dist:first_click',
+            array_sum( $lc['first_click'] ) > 0,
+            '',
             $lc['first_click_median'] === null ? '' : yourls_esc_html( StatsI18n::t( 'Median: %s', self::duration( $lc['first_click_median'] ) ) ),
             count( $lc['first_click'] )
         );
@@ -670,11 +713,15 @@ final class StatsView {
             self::card( StatsI18n::t( 'Fediverse-Reichweite' ), self::empty( StatsI18n::t( 'Keine Vorschau-Abrufe von Fediverse-Instanzen im Zeitraum. Wird ein Kurzlink z. B. auf Mastodon geteilt, ruft jede Instanz, die den Beitrag anzeigt, einmal die Vorschau ab – hier erscheint dann, wie weit sich der Link verbreitet hat.' ) ), 'wide', 'fediverse' );
             return;
         }
-        $summary = yourls_esc_html( StatsI18n::t(
-            '%1$s Instanzen haben Vorschauen von %2$s Links abgerufen (%3$s Abrufe).',
-            self::num( $fedi['instances'] ), self::num( $fedi['links'] ), self::num( $fedi['fetches'] )
-        ) );
-        $rows = static fn( string $key ): int => count( $data['dist'][ $key ] );
+        $summary = yourls_esc_html(
+            StatsI18n::t(
+                '%1$s Instanzen haben Vorschauen von %2$s Links abgerufen (%3$s Abrufe).',
+                self::num( $fedi['instances'] ),
+                self::num( $fedi['links'] ),
+                self::num( $fedi['fetches'] )
+            )
+        );
+        $rows    = static fn( string $key ): int => count( $data['dist'][ $key ] );
         self::chart_card( StatsI18n::t( 'Links nach Fediverse-Reichweite' ), 'dist:fedi_links', true, '', $summary, $rows( 'fedi_links' ) );
         self::chart_card( StatsI18n::t( 'Top-Instanzen' ), 'dist:fedi_instances', true, '', yourls_esc_html( StatsI18n::t( 'Anzahl Links, deren Vorschau die Instanz abgerufen hat.' ) ), $rows( 'fedi_instances' ) );
         self::chart_card( StatsI18n::t( 'Fediverse-Software' ), 'dist:fedi_software', true, '', yourls_esc_html( StatsI18n::t( 'Anzahl Instanzen je Server-Software.' ) ), $rows( 'fedi_software' ) );
@@ -833,7 +880,7 @@ final class StatsView {
         if ( $title !== '' && $title !== $url ) {
             return $title;
         }
-        $short = preg_replace( '#^[a-z][a-z0-9+.-]*://(www\.)?#i', '', $url );
+        $short = preg_replace( '#^[a-z][a-z0-9+.-]*://(www\.)?#i', '', $url ) ?? $url;
         return $short !== '' ? rtrim( $short, '/' ) : $kw;
     }
 

@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<ruleset name="Statistics and Analytics">
+	<description>WordPress coding standards adapted to the YOURLS core style (YOURLS has no ruleset of its own).</description>
+
+	<file>plugin.php</file>
+	<file>includes</file>
+
+	<arg name="extensions" value="php"/>
+	<arg value="ps"/>
+
+	<rule ref="WordPress-Core"/>
+	<rule ref="WordPress-Docs"/>
+
+	<!-- YOURLS core style: 4 spaces instead of tabs. -->
+	<rule ref="Generic.WhiteSpace.DisallowSpaceIndent"><severity>0</severity></rule>
+	<rule ref="Generic.WhiteSpace.DisallowTabIndent"/>
+
+	<!-- YOURLS core style: short arrays, "if(" without space, "!$x" without space, no Yoda conditions. -->
+	<rule ref="Universal.Arrays.DisallowShortArraySyntax"><severity>0</severity></rule>
+	<rule ref="Squiz.ControlStructures.ControlSignature.SpaceAfterKeyword"><severity>0</severity></rule>
+	<rule ref="WordPress.WhiteSpace.ControlStructureSpacing.NoSpaceBeforeOpenParenthesis"><severity>0</severity></rule>
+	<rule ref="WordPress.WhiteSpace.ControlStructureSpacing.NoSpaceAfterStructureOpen"><severity>0</severity></rule>
+	<rule ref="WordPress.WhiteSpace.OperatorSpacing.NoSpaceAfter"><severity>0</severity></rule>
+	<rule ref="WordPress.PHP.YodaConditions"><severity>0</severity></rule>
+
+	<!-- Compact one-line arrays are deliberate here: lookup tables (translations, category codes) and short data rows. -->
+	<rule ref="WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound"><severity>0</severity></rule>
+	<rule ref="WordPress.Arrays.ArrayDeclarationSpacing.ArrayItemNoNewLine"><severity>0</severity></rule>
+
+	<!-- Class files are named after their class (Metrics.php), not class-metrics.php. -->
+	<rule ref="WordPress.Files.FileName.NotHyphenatedLowercase"><severity>0</severity></rule>
+
+	<!-- YOURLS requires the file name plugin.php; the classes live in includes/ with the class name as file name. -->
+	<rule ref="WordPress.Files.FileName.InvalidClassFileName"><severity>0</severity></rule>
+	<!-- A plugin, not a package. -->
+	<rule ref="Squiz.Commenting.FileComment.MissingPackageTag"><severity>0</severity></rule>
+
+	<config name="testVersion" value="8.1-"/>
+</ruleset>

@@ -38,7 +38,7 @@
 - Filter `stats_link_status`, über den ein Link-Checker HTTP-Status für die Link-Hygiene liefern kann (2026-11-30)
 - Erkennung von In-App-Browsern (iOS-WebView) bei der Browser-Auswertung (2026-11-30)
 - Skript `tools/build-world.cjs` zum Neuerzeugen der Kartendaten (2026-11-30)
-- Selbsttest `tests/selfcheck.php` für Klassifizierung, Kennzahlen, Spracherkennung und Formatierung (2026-11-30)
+- Automatische Prüfung wie bei `api-click-log`: PHPUnit-Tests (`make test`, Abdeckung `make coverage`), PHPCS mit angepasstem WordPress-Regelwerk und PHPStan Level 8 (`make lint`), alles zusammen mit Berichten über `make check` / `check-all.sh`; ersetzt den früheren Selbsttest `tests/selfcheck.php` (2026-11-30)
 
 ### Fixed
 

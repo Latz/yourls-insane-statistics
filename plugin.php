@@ -21,7 +21,8 @@
  *                           world.json: Natural Earth 1:110m (Public Domain) via world-atlas 2.0.2 (ISC), Ländercodes/-namen aus
  *                           i18n-iso-countries 7.14.0 (MIT); Länder an der Datumsgrenze (±180°) aufgeteilt, Antarktis entfernt
  *   tools/build-world.cjs   erzeugt assets/vendor/world.json neu (Anleitung im Dateikopf)
- *   tests/selfcheck.php     php -d zend.assertions=1 tests/selfcheck.php
+ *   tests/phpunit/         PHPUnit-Tests (make test); Prüfungen insgesamt: make check
+ *   tests/guard.php         Schutz öffentlicher Installationen
  *
  * Erweiterungspunkt Link-Hygiene: YOURLS speichert keinen HTTP-Status der Ziele. Ein Link-Checker-Plugin kann
  * ihn über den Filter 'stats_link_status' liefern: [ keyword => 404 | 410 | 503 | 301 | 'tls' ].
@@ -43,6 +44,9 @@ yourls_add_action( 'load-stats', [ 'StatsPlugin', 'page' ] );
 // API-Aktion "analytics": dieselben Kennzahlen als JSON/XML (z. B. für eine Desktop-App); Details in includes/Api.php.
 yourls_add_filter( 'api_actions', [ 'StatsApi', 'register_action' ] );
 
+/**
+ * Statistik-Seite und gemeinsame Datenaufbereitung (Seite und API).
+ */
 final class StatsPlugin {
 
     public const SLUG = 'stats';
@@ -114,16 +118,20 @@ final class StatsPlugin {
         $all_domains = array_unique( array_map( static fn( $l ) => StatsClassifier::host( $l['url'] ), $links ) );
         sort( $all_domains );
 
-        StatsView::render( $report['result'], $report['filters'], [
-            'domains'   => array_filter( $all_domains ),
-            'links'     => array_column( $links, null, 'keyword' ),
-            'bots'      => $report['bots'],
-            'own_hosts' => $report['own_hosts'],
-            'status'    => (array) yourls_apply_filter( 'stats_link_status', [] ),
-            'assets'    => yourls_plugin_url( __DIR__ ) . '/assets',
-            'version'   => (string) max( filemtime( __DIR__ . '/assets/stats.js' ), filemtime( __DIR__ . '/assets/stats.css' ) ),
-            'notice'    => $notice,
-        ] );
+        StatsView::render(
+            $report['result'],
+            $report['filters'],
+            [
+                'domains'   => array_filter( $all_domains ),
+                'links'     => array_column( $links, null, 'keyword' ),
+                'bots'      => $report['bots'],
+                'own_hosts' => $report['own_hosts'],
+                'status'    => (array) yourls_apply_filter( 'stats_link_status', [] ),
+                'assets'    => yourls_plugin_url( __DIR__ ) . '/assets',
+                'version'   => (string) max( filemtime( __DIR__ . '/assets/stats.js' ), filemtime( __DIR__ . '/assets/stats.css' ) ),
+                'notice'    => $notice,
+            ]
+        );
     }
 
     /**
@@ -155,8 +163,8 @@ final class StatsPlugin {
      * @param array<string, mixed> $q      Anfrageparameter ($_GET).
      * @param int                  $now    Jetzt (Unix, UTC).
      * @param int                  $offset Zeitzonen-Offset in Sekunden (YOURLS_HOURS_OFFSET).
-     * @return array<string, mixed> range, start, end, from, to, prev_from, now, offset, bots, domain, keyword
-     *                              sowie die Drill-down-Filter aus StatsMetrics::DRILL_FILTERS (leer = nicht gesetzt).
+     * @return array{range:string, start:string, end:string, from:?int, to:int, prev_from:?int, now:int, offset:int, bots:string, domain:string, keyword:string, ref:string, refhost:string, country:string, device:string, os:string, browser:string, utm_source:string, utm_medium:string, utm_campaign:string}
+     *         Zeitraum und Traffic-Filter sowie die Drill-down-Filter aus StatsMetrics::DRILL_FILTERS (leer = nicht gesetzt).
      */
     public static function filters( array $q, int $now, int $offset ): array {
         $str   = static fn( string $k ): string => is_string( $q[ $k ] ?? null ) ? trim( $q[ $k ] ) : '';
@@ -170,7 +178,7 @@ final class StatsPlugin {
             return $d && $d->format( 'Y-m-d' ) === $s ? $d->getTimestamp() - $offset : null;
         };
 
-        $to = $now + 1;
+        $to                     = $now + 1;
         [ $from, $start, $end ] = match ( $range ) {
             'today' => [ $midnight( $now ), '', '' ],
             '7d'    => [ $now - 7 * 86400, '', '' ],
@@ -226,20 +234,23 @@ final class StatsPlugin {
      */
     private static function load_links(): array {
         $rows = yourls_get_db( 'read-stats_links' )->fetchAll( 'SELECT `keyword`, `url`, `title`, `timestamp`, `clicks` FROM `' . YOURLS_DB_TABLE_URL . '`' );
-        return array_map( static fn( $r ) => [
-            'keyword' => (string) $r['keyword'],
-            'url'     => (string) $r['url'],
-            'title'   => (string) $r['title'],
-            'created' => (int) strtotime( $r['timestamp'] . ' UTC' ),
-            'clicks'  => (int) $r['clicks'],
-        ], $rows );
+        return array_map(
+            static fn( $r ) => [
+                'keyword' => (string) $r['keyword'],
+                'url'     => (string) $r['url'],
+                'title'   => (string) $r['title'],
+                'created' => (int) strtotime( $r['timestamp'] . ' UTC' ),
+                'clicks'  => (int) $r['clicks'],
+            ],
+            $rows
+        );
     }
 
     /**
      * Klick-Log über die gesamte Laufzeit, verdichtet auf Link × User-Agent × Tag
      * (für StatsMetrics::lifecycle(): Lebenszyklus und Jahreskalender).
      *
-     * ponytail: Zeilen ≈ Links × verschiedene UAs × aktive Tage; bei sehr vielen UAs (Millionen-Logs) eine
+     * Grenze – ponytail: Zeilen ≈ Links × verschiedene UAs × aktive Tage; bei sehr vielen UAs (Millionen-Logs) eine
      * Bot-Spalte bzw. Voraggregation per Cronjob einführen.
      *
      * @param int $offset Zeitzonen-Offset in Sekunden (Tagesgrenzen in Ortszeit).
@@ -249,20 +260,23 @@ final class StatsPlugin {
         $sql = 'SELECT `shorturl`, `user_agent`, DATE_FORMAT( DATE_ADD( `click_time`, INTERVAL :off SECOND ), \'%Y-%m-%d\' ) AS `day`,'
             . ' MIN( `click_time` ) AS `first`, MAX( `click_time` ) AS `last`, COUNT(*) AS `n`'
             . ' FROM `' . YOURLS_DB_TABLE_LOG . '` GROUP BY `shorturl`, `user_agent`, `day`';
-        return array_map( static fn( $r ) => [
-            'keyword' => (string) $r['shorturl'],
-            'ua'      => (string) $r['user_agent'],
-            'day'     => (string) $r['day'],
-            'first'   => (int) strtotime( $r['first'] . ' UTC' ),
-            'last'    => (int) strtotime( $r['last'] . ' UTC' ),
-            'n'       => (int) $r['n'],
-        ], yourls_get_db( 'read-stats_lifecycle' )->fetchAll( $sql, [ 'off' => $offset ] ) );
+        return array_map(
+            static fn( $r ) => [
+                'keyword' => (string) $r['shorturl'],
+                'ua'      => (string) $r['user_agent'],
+                'day'     => (string) $r['day'],
+                'first'   => (int) strtotime( $r['first'] . ' UTC' ),
+                'last'    => (int) strtotime( $r['last'] . ' UTC' ),
+                'n'       => (int) $r['n'],
+            ],
+            yourls_get_db( 'read-stats_lifecycle' )->fetchAll( $sql, [ 'off' => $offset ] )
+        );
     }
 
     /**
      * Klicks aus der Log-Tabelle ab $from.
      *
-     * ponytail: lädt den Zeitraum komplett in PHP; bei Logs im Millionenbereich (Gesamtzeitraum) auf SQL-Aggregation umstellen.
+     * Grenze – ponytail: lädt den Zeitraum komplett in PHP; bei Logs im Millionenbereich (Gesamtzeitraum) auf SQL-Aggregation umstellen.
      *
      * @param int|null $from Unix-Zeit (UTC) oder null für alle.
      * @return array<int, array{t:int, keyword:string, referrer:string, ua:string, ip:string, country:string}>
@@ -271,7 +285,7 @@ final class StatsPlugin {
         $sql   = 'SELECT `click_time`, `shorturl`, `referrer`, `user_agent`, `ip_address`, `country_code` FROM `' . YOURLS_DB_TABLE_LOG . '`';
         $binds = [];
         if ( $from !== null ) {
-            $sql           .= ' WHERE `click_time` >= :from';
+            $sql          .= ' WHERE `click_time` >= :from';
             $binds['from'] = gmdate( 'Y-m-d H:i:s', $from );
         }
         $out = [];

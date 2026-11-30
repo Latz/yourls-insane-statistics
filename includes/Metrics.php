@@ -6,6 +6,11 @@
  * $f['offset'] verschiebt nur die Einteilung in Tage/Stunden/Wochentage auf die lokale Zeit.
  */
 
+/**
+ * Kennzahlen aus Link- und Klickdaten.
+ *
+ * @phpstan-type Filters array{from:?int, to:int, prev_from:?int, now:int, offset:int, bots:string, domain:string, keyword:string, ref?:string, refhost?:string, country?:string, device?:string, os?:string, browser?:string, utm_source?:string, utm_medium?:string, utm_campaign?:string}
+ */
 final class StatsMetrics {
 
     /** Burst: Klicks der letzten 24h ≥ Faktor × Tagesdurchschnitt der letzten 7 Tage. */
@@ -47,28 +52,34 @@ final class StatsMetrics {
     /**
      * Berechnet alle Kennzahlen für die Statistikseite.
      *
-     * @param array<int, array{keyword:string, url:string, title:string, created:int, clicks:int}> $links
-     * @param array<int, array{t:int, keyword:string, referrer:string, ua:string, ip:string, country:string}> $clicks
-     *        Muss den Zeitraum ab min(prev_from, now − 7 Tage) abdecken (für Trend und Burst).
-     * @param array{from:?int, to:int, prev_from:?int, now:int, offset:int, bots:string, domain:string, keyword:string} $f
-     *        Filter; from = null bedeutet Gesamtzeitraum (dann kein Trend). Optional zusätzlich die Schlüssel aus DRILL_FILTERS.
-     * @param string[] $bot_patterns Teilstrings für StatsClassifier::is_bot().
-     * @param string[] $own_hosts    Eigene Domains für die Referrer-Gruppierung.
+     * @param array<int, array{keyword:string, url:string, title:string, created:int, clicks:int}>            $links        Alle Links.
+     * @param array<int, array{t:int, keyword:string, referrer:string, ua:string, ip:string, country:string}> $clicks       Klicks; müssen den Zeitraum ab min(prev_from, now − 7 Tage) abdecken (für Trend und Burst).
+     * @param array<string, mixed>                                                                            $f            Filter; from = null bedeutet Gesamtzeitraum (dann kein Trend). Die Drill-down-Schlüssel (DRILL_FILTERS) sind optional.
+     * @param string[]                                                                                        $bot_patterns Teilstrings für StatsClassifier::is_bot().
+     * @param string[]                                                                                        $own_hosts    Eigene Domains für die Referrer-Gruppierung.
+     * @phpstan-param Filters $f
      * @return array<string, mixed>
      */
     public static function compute( array $links, array $clicks, array $f, array $bot_patterns, array $own_hosts ): array {
-        $drill = array_filter( array_map( static fn( $k ) => (string) ( $f[ $k ] ?? '' ), array_combine( self::DRILL_FILTERS, self::DRILL_FILTERS ) ), 'strlen' );
+        // Gesetzte Drill-down-Filter (leere Werte = nicht gesetzt).
+        $drill = [];
+        foreach ( self::DRILL_FILTERS as $key ) {
+            if ( ( $f[ $key ] ?? '' ) !== '' ) {
+                $drill[ $key ] = $f[ $key ];
+            }
+        }
 
         // Links nach Domain/Keyword/UTM filtern und um Domain + UTM anreichern.
         $link_by_kw = [];
         foreach ( $links as $link ) {
-            $link['domain'] = StatsClassifier::host( $link['url'] ) ?: '(ungültig)';
+            $host           = StatsClassifier::host( $link['url'] );
+            $link['domain'] = '' !== $host ? $host : '(ungültig)';
             if ( ( $f['domain'] !== '' && $link['domain'] !== $f['domain'] ) || ( $f['keyword'] !== '' && $link['keyword'] !== $f['keyword'] ) ) {
                 continue;
             }
             $link['utm'] = StatsClassifier::utm( $link['url'] );
             foreach ( [ 'utm_source', 'utm_medium', 'utm_campaign' ] as $key ) {
-                if ( isset( $drill[ $key ] ) && ( $link['utm'][ $key ] ?: '(keine)' ) !== $drill[ $key ] ) {
+                if ( isset( $drill[ $key ] ) && ( '' !== $link['utm'][ $key ] ? $link['utm'][ $key ] : '(keine)' ) !== $drill[ $key ] ) {
                     continue 2;
                 }
             }
@@ -76,8 +87,11 @@ final class StatsMetrics {
         }
 
         // Klicks auf gefilterte Links beschränken und Bot-Flag setzen (UA-Cache: wenige verschiedene UAs, viele Klicks).
-        $bot_cache = $ua_cache = $ref_cache = $host_cache = [];
-        $all       = [];
+        $bot_cache  = [];
+        $ua_cache   = [];
+        $ref_cache  = [];
+        $host_cache = [];
+        $all        = [];
         foreach ( $clicks as $c ) {
             if ( ! isset( $link_by_kw[ $c['keyword'] ] ) ) {
                 continue;
@@ -86,19 +100,29 @@ final class StatsMetrics {
             if ( isset( $drill['country'] ) && ( $c['country'] !== '' ? strtoupper( $c['country'] ) : 'Unbekannt' ) !== $drill['country'] ) {
                 continue;
             }
-            if ( isset( $drill['ref'] ) && ( $ref_cache[ $c['referrer'] ] ??= StatsClassifier::referrer_group( $c['referrer'], $own_hosts ) ) !== $drill['ref'] ) {
-                continue;
-            }
-            if ( isset( $drill['refhost'] ) && ( $host_cache[ $c['referrer'] ] ??= StatsClassifier::host( $c['referrer'] ) ) !== strtolower( $drill['refhost'] ) ) {
-                continue;
-            }
-            foreach ( [ 'device', 'os', 'browser' ] as $key ) {
-                if ( isset( $drill[ $key ] ) && ( $ua_cache[ $c['ua'] ] ??= StatsClassifier::parse_ua( $c['ua'] ) )[ $key ] !== $drill[ $key ] ) {
-                    continue 2;
+            if ( isset( $drill['ref'] ) ) {
+                $ref_cache[ $c['referrer'] ] ??= StatsClassifier::referrer_group( $c['referrer'], $own_hosts );
+                if ( $ref_cache[ $c['referrer'] ] !== $drill['ref'] ) {
+                    continue;
                 }
             }
-            $c['bot'] = $bot_cache[ $c['ua'] ] ??= StatsClassifier::is_bot( $c['ua'], $bot_patterns );
-            $all[]    = $c;
+            if ( isset( $drill['refhost'] ) ) {
+                $host_cache[ $c['referrer'] ] ??= StatsClassifier::host( $c['referrer'] );
+                if ( $host_cache[ $c['referrer'] ] !== strtolower( $drill['refhost'] ) ) {
+                    continue;
+                }
+            }
+            foreach ( [ 'device', 'os', 'browser' ] as $key ) {
+                if ( isset( $drill[ $key ] ) ) {
+                    $ua_cache[ $c['ua'] ] ??= StatsClassifier::parse_ua( $c['ua'] );
+                    if ( $ua_cache[ $c['ua'] ][ $key ] !== $drill[ $key ] ) {
+                        continue 2;
+                    }
+                }
+            }
+            $bot_cache[ $c['ua'] ] ??= StatsClassifier::is_bot( $c['ua'], $bot_patterns );
+            $c['bot']                = $bot_cache[ $c['ua'] ];
+            $all[]                   = $c;
         }
 
         $in_range  = static fn( int $t, ?int $from, int $to ): bool => ( $from === null || $t >= $from ) && $t < $to;
@@ -108,7 +132,10 @@ final class StatsMetrics {
             default => true,
         };
 
-        $cur = $prev = $cur_any_bot = $prev_any_bot = [];
+        $cur          = [];
+        $prev         = [];
+        $cur_any_bot  = [];
+        $prev_any_bot = [];
         foreach ( $all as $c ) {
             if ( $in_range( $c['t'], $f['from'], $f['to'] ) ) {
                 $cur_any_bot[] = $c;
@@ -130,31 +157,31 @@ final class StatsMetrics {
         ];
 
         return [
-            'kpis'      => [
-                'links'       => $kpi( self::count_links( $link_by_kw, $f['from'], $f['to'] ), $has_prev ? self::count_links( $link_by_kw, $f['prev_from'], (int) $f['from'] ) : null ),
-                'clicks'      => $kpi( count( $cur ), count( $prev ) ),
-                'unique'      => $kpi( self::unique( $cur, $f['offset'] ), self::unique( $prev, $f['offset'] ) ),
-                'zero_share'  => $kpi( self::zero_share( $link_by_kw, $cur, $f['to'] ), $has_prev ? self::zero_share( $link_by_kw, $prev, (int) $f['from'] ) : null ),
-                'bot_share'   => $kpi( self::bot_share( $cur_any_bot ), self::bot_share( $prev_any_bot ) ),
+            'kpis'       => [
+                'links'      => $kpi( self::count_links( $link_by_kw, $f['from'], $f['to'] ), $has_prev ? self::count_links( $link_by_kw, $f['prev_from'], (int) $f['from'] ) : null ),
+                'clicks'     => $kpi( count( $cur ), count( $prev ) ),
+                'unique'     => $kpi( self::unique( $cur, $f['offset'] ), self::unique( $prev, $f['offset'] ) ),
+                'zero_share' => $kpi( self::zero_share( $link_by_kw, $cur, $f['to'] ), $has_prev ? self::zero_share( $link_by_kw, $prev, (int) $f['from'] ) : null ),
+                'bot_share'  => $kpi( self::bot_share( $cur_any_bot ), self::bot_share( $prev_any_bot ) ),
             ],
             // Zeitreihe bewusst ohne Bot-Filter: Human und Bot gestapelt (Legende blendet einzeln aus).
-            'series'    => self::series( $cur_any_bot, $f ),
-            'heatmap'   => self::heatmap( $cur, $f['offset'] ),
-            'decay'     => self::decay( $cur, $link_by_kw ),
-            'top_all'   => self::top_all( $link_by_kw ),
-            'top_range' => self::top_counts( array_column( $cur, 'keyword' ) ),
-            'bursts'    => self::bursts( array_filter( $all, $bot_match ), $f['now'] ),
-            'domains'   => self::top_counts( array_map( static fn( $c ) => $link_by_kw[ $c['keyword'] ]['domain'], $cur ), PHP_INT_MAX ),
-            'utm'       => self::utm_counts( $cur, $link_by_kw ),
-            'referrers' => self::top_counts( array_map( static fn( $c ) => StatsClassifier::referrer_group( $c['referrer'], $own_hosts ), $cur ), PHP_INT_MAX ),
-            'ref_hosts' => self::referrer_hosts( $cur, $own_hosts ),
+            'series'     => self::series( $cur_any_bot, $f ),
+            'heatmap'    => self::heatmap( $cur, $f['offset'] ),
+            'decay'      => self::decay( $cur, $link_by_kw ),
+            'top_all'    => self::top_all( $link_by_kw ),
+            'top_range'  => self::top_counts( array_column( $cur, 'keyword' ) ),
+            'bursts'     => self::bursts( array_filter( $all, $bot_match ), $f['now'] ),
+            'domains'    => self::top_counts( array_map( static fn( $c ) => $link_by_kw[ $c['keyword'] ]['domain'], $cur ), PHP_INT_MAX ),
+            'utm'        => self::utm_counts( $cur, $link_by_kw ),
+            'referrers'  => self::top_counts( array_map( static fn( $c ) => StatsClassifier::referrer_group( $c['referrer'], $own_hosts ), $cur ), PHP_INT_MAX ),
+            'ref_hosts'  => self::referrer_hosts( $cur, $own_hosts ),
             // Alle Länder (Weltkarte); das Balkendiagramm kürzt selbst auf die Top 20.
-            'countries' => self::top_counts( array_map( static fn( $c ) => $c['country'] !== '' ? strtoupper( $c['country'] ) : 'Unbekannt', $cur ), PHP_INT_MAX ),
-            'clients'   => self::clients( $cur ),
+            'countries'  => self::top_counts( array_map( static fn( $c ) => $c['country'] !== '' ? strtoupper( $c['country'] ) : 'Unbekannt', $cur ), PHP_INT_MAX ),
+            'clients'    => self::clients( $cur ),
             // Fediverse-Vorschauen sind per Definition Bots → bewusst ohne Traffic-Filter ausgewertet.
-            'fediverse' => self::fediverse( $cur_any_bot ),
-            'pareto'    => self::pareto( $link_by_kw, $cur, $f['to'] ),
-            'cross'     => self::cross( $cur, $f['offset'], $own_hosts ),
+            'fediverse'  => self::fediverse( $cur_any_bot ),
+            'pareto'     => self::pareto( $link_by_kw, $cur, $f['to'] ),
+            'cross'      => self::cross( $cur, $f['offset'], $own_hosts ),
             'link_by_kw' => $link_by_kw,
         ];
     }
@@ -167,7 +194,7 @@ final class StatsMetrics {
      * @return float|null null, wenn die Vorperiode 0 ist (Division durch Null; Anzeige "neu" bzw. "—").
      */
     public static function trend( float $now, float $before ): ?float {
-        return $before == 0.0 ? null : ( $now - $before ) / $before * 100;
+        return 0.0 === $before ? null : ( $now - $before ) / $before * 100;
     }
 
     /**
@@ -231,11 +258,13 @@ final class StatsMetrics {
      *
      * @param array<int, array<string, mixed>> $clicks Klicks der Periode.
      * @param array<string, mixed>             $f      Filter (from, to, offset).
+     * @phpstan-param Filters $f
      * @return array{unit:string, buckets:array<string, array{human:int, bot:int}>}
      */
     public static function series( array $clicks, array $f ): array {
         $offset = $f['offset'];
-        $from   = $f['from'] ?? ( $clicks ? min( array_column( $clicks, 't' ) ) : $f['to'] - 86400 );
+        $times  = array_column( $clicks, 't' );
+        $from   = $f['from'] ?? ( $times ? min( $times ) : $f['to'] - 86400 );
         $days   = ( $f['to'] - $from ) / 86400;
         $unit   = $days > self::MAX_DAILY_BUCKETS ? 'week' : 'day';
 
@@ -255,7 +284,7 @@ final class StatsMetrics {
         $buckets[ $key( $f['to'] - 1 ) ] ??= [ 'human' => 0, 'bot' => 0 ];
 
         foreach ( $clicks as $c ) {
-            $k = $key( $c['t'] );
+            $k               = $key( $c['t'] );
             $buckets[ $k ] ??= [ 'human' => 0, 'bot' => 0 ];
             ++$buckets[ $k ][ $c['bot'] ? 'bot' : 'human' ];
         }
@@ -337,7 +366,8 @@ final class StatsMetrics {
      * @return array<string, array{last24:int, avg:float, ratio:float}> Nach Ratio absteigend.
      */
     public static function bursts( array $clicks, int $now ): array {
-        $last24 = $week = [];
+        $last24 = [];
+        $week   = [];
         foreach ( $clicks as $c ) {
             if ( $c['t'] >= $now - 7 * 86400 && $c['t'] < $now ) {
                 $week[ $c['keyword'] ] = ( $week[ $c['keyword'] ] ?? 0 ) + 1;
@@ -369,7 +399,7 @@ final class StatsMetrics {
     private static function utm_counts( array $clicks, array $links ): array {
         $out = [];
         foreach ( [ 'utm_source', 'utm_medium', 'utm_campaign' ] as $key ) {
-            $out[ $key ] = self::top_counts( array_map( static fn( $c ) => $links[ $c['keyword'] ]['utm'][ $key ] ?: '(keine)', $clicks ) );
+            $out[ $key ] = self::top_counts( array_map( static fn( $c ) => '' !== $links[ $c['keyword'] ]['utm'][ $key ] ? $links[ $c['keyword'] ]['utm'][ $key ] : '(keine)', $clicks ) );
         }
         return $out;
     }
@@ -386,19 +416,27 @@ final class StatsMetrics {
      *         devices = vorkommende Gerätetypen in fester Reihenfolge; referrer_device nach Klicks absteigend.
      */
     public static function cross( array $clicks, int $offset, array $own_hosts ): array {
-        $ua_cache = $ref_cache = $device_hour = $referrer_device = [];
+        $ua_cache        = [];
+        $ref_cache       = [];
+        $device_hour     = [];
+        $referrer_device = [];
         foreach ( $clicks as $c ) {
-            $device = ( $ua_cache[ $c['ua'] ] ??= StatsClassifier::parse_ua( $c['ua'] ) )['device'];
-            $group  = $ref_cache[ $c['referrer'] ] ??= StatsClassifier::referrer_group( $c['referrer'], $own_hosts );
+            $device                   = ( $ua_cache[ $c['ua'] ] ??= StatsClassifier::parse_ua( $c['ua'] ) )['device'];
+            $group                    = $ref_cache[ $c['referrer'] ] ??= StatsClassifier::referrer_group( $c['referrer'], $own_hosts );
             $device_hour[ $device ] ??= array_fill( 0, 24, 0 );
             ++$device_hour[ $device ][ (int) gmdate( 'G', $c['t'] + $offset ) ];
             $referrer_device[ $group ][ $device ] = ( $referrer_device[ $group ][ $device ] ?? 0 ) + 1;
         }
         $devices = array_values( array_intersect( self::DEVICE_ORDER, array_keys( $device_hour ) ) );
         uasort( $referrer_device, static fn( $a, $b ) => array_sum( $b ) <=> array_sum( $a ) );
+        // Gerätezeilen in fester Reihenfolge ($devices), nicht in der Reihenfolge des ersten Auftretens.
+        $ordered = [];
+        foreach ( $devices as $device ) {
+            $ordered[ $device ] = $device_hour[ $device ];
+        }
         return [
             'devices'         => $devices,
-            'device_hour'     => array_merge( array_flip( $devices ), $device_hour ),   // Reihenfolge wie $devices
+            'device_hour'     => $ordered,
             'referrer_device' => $referrer_device,
         ];
     }
@@ -414,7 +452,9 @@ final class StatsMetrics {
      *         hosts = Top REFERRER_HOSTS nach Klicks; distinct = alle verschiedenen Hosts; referred = Klicks mit Host.
      */
     public static function referrer_hosts( array $clicks, array $own_hosts ): array {
-        $host_cache = $counts = $groups = [];
+        $host_cache = [];
+        $counts     = [];
+        $groups     = [];
         $none       = 0;
         foreach ( $clicks as $c ) {
             $host = $host_cache[ $c['referrer'] ] ??= ( $c['referrer'] === 'direct' ? '' : StatsClassifier::host( $c['referrer'] ) );
@@ -422,7 +462,7 @@ final class StatsMetrics {
                 ++$none;
                 continue;
             }
-            $counts[ $host ] = ( $counts[ $host ] ?? 0 ) + 1;
+            $counts[ $host ]   = ( $counts[ $host ] ?? 0 ) + 1;
             $groups[ $host ] ??= StatsClassifier::referrer_group( $c['referrer'], $own_hosts );
         }
         arsort( $counts );
@@ -436,7 +476,7 @@ final class StatsMetrics {
     /**
      * Passt ein Bot-Flag zum Traffic-Filter?
      *
-     * @param bool   $is_bot Ist der Zugriff ein Bot?
+     * @param bool   $is_bot Ob der Zugriff ein Bot ist.
      * @param string $mode   human | bots | all.
      * @return bool
      */
@@ -478,9 +518,9 @@ final class StatsMetrics {
         $cum          = 0;
         $links_for_80 = null;
         foreach ( $counts as $i => $c ) {
-            $cum += $c;
-            $x    = ( $i + 1 ) / $n * 100;
-            $y    = $cum / $total * 100;
+            $cum           += $c;
+            $x              = ( $i + 1 ) / $n * 100;
+            $y              = $cum / $total * 100;
             $links_for_80 ??= $y >= 80 ? $x : null;
             if ( ( $i + 1 ) % $step === 0 || $i === $n - 1 ) {
                 $curve[] = [ round( $x, 2 ), round( $y, 2 ) ];
@@ -498,10 +538,10 @@ final class StatsMetrics {
      * Eingabe ist das per SQL verdichtete Log (Link × User-Agent × Monat), damit nicht jeder Klick geladen werden muss;
      * der Bot-Filter wird hier über den User-Agent angewendet. Der gewählte Zeitraum gilt bewusst nicht.
      *
-     * @param array<int, array{keyword:string, ua:string, day:string, first:int, last:int, n:int}> $rows
-     * @param array<string, array<string, mixed>> $links        Gefilterte Links nach Keyword (Domain/Link-Filter).
-     * @param array<string, mixed>                $f            Filter (now, offset, bots).
-     * @param string[]                            $bot_patterns Bot-Muster.
+     * @param array<int, array{keyword:string, ua:string, day:string, first:int, last:int, n:int}> $rows         Verdichtetes Log (Link × User-Agent × Tag).
+     * @param array<string, array{created:int}>                                                    $links        Gefilterte Links nach Keyword (Domain/Link-Filter).
+     * @param Filters|array{now:int, offset:int, bots:string}                                      $f            Filter (now, offset, bots).
+     * @param string[]                                                                             $bot_patterns Bot-Muster.
      * @return array{dormant:array<string, array{total:int, last:int}>, dormant_count:int,
      *               evergreen:array<string, array{total:int, months:array<string, int>}>, evergreen_count:int,
      *               first_click:array<string, int>, first_click_median:?int, months:string[],
@@ -516,7 +556,9 @@ final class StatsMetrics {
             $months[] = $cursor->modify( "-$i month" )->format( 'Y-m' );
         }
 
-        $bot_cache = $per = $days = [];
+        $bot_cache = [];
+        $per       = [];
+        $days      = [];
         foreach ( $rows as $row ) {
             if ( ! isset( $links[ $row['keyword'] ] ) ) {
                 continue;
@@ -525,13 +567,13 @@ final class StatsMetrics {
             if ( ! self::bot_filter( $is_bot, $f['bots'] ) ) {
                 continue;
             }
-            $month       = substr( $row['day'], 0, 7 );
-            $p           = &$per[ $row['keyword'] ];
-            $p['total']  = ( $p['total'] ?? 0 ) + $row['n'];
-            $p['first']  = min( $p['first'] ?? PHP_INT_MAX, $row['first'] );
-            $p['last']   = max( $p['last'] ?? 0, $row['last'] );
-            $p['months'][ $month ] = ( $p['months'][ $month ] ?? 0 ) + $row['n'];
-            unset( $p );
+            $kw                             = $row['keyword'];
+            $month                          = substr( $row['day'], 0, 7 );
+            $per[ $kw ]                   ??= [ 'total' => 0, 'first' => PHP_INT_MAX, 'last' => 0, 'months' => [] ];
+            $per[ $kw ]['total']           += $row['n'];
+            $per[ $kw ]['first']            = min( $per[ $kw ]['first'], $row['first'] );
+            $per[ $kw ]['last']             = max( $per[ $kw ]['last'], $row['last'] );
+            $per[ $kw ]['months'][ $month ] = ( $per[ $kw ]['months'][ $month ] ?? 0 ) + $row['n'];
             // Jahreskalender: Klicks pro Tag über alle (gefilterten) Links.
             $days[ $row['day'] ] = ( $days[ $row['day'] ] ?? 0 ) + $row['n'];
         }
@@ -602,8 +644,11 @@ final class StatsMetrics {
      * @return array{instances:int, links:int, fetches:int, by_link:array<string, int>, top_instances:array<string, int>, software:array<string, int>}
      */
     public static function fediverse( array $clicks ): array {
-        $cache = $pairs = $per_instance = $software = [];
-        $fetches = 0;
+        $cache        = [];
+        $pairs        = [];
+        $per_instance = [];
+        $software     = [];
+        $fetches      = 0;
         foreach ( $clicks as $c ) {
             $hit = $cache[ $c['ua'] ] ??= ( StatsClassifier::fediverse( $c['ua'] ) ?? false );
             if ( $hit === false ) {
@@ -611,10 +656,10 @@ final class StatsMetrics {
             }
             ++$fetches;
             // Ohne Instanz im UA bleibt nur die Software als Unterscheidung (zählt als eine Instanz).
-            $instance                                  = $hit['instance'] !== '' ? $hit['instance'] : '(' . $hit['software'] . ')';
-            $pairs[ $c['keyword'] ][ $instance ]       = true;
+            $instance                                   = $hit['instance'] !== '' ? $hit['instance'] : '(' . $hit['software'] . ')';
+            $pairs[ $c['keyword'] ][ $instance ]        = true;
             $per_instance[ $instance ][ $c['keyword'] ] = true;
-            $software[ $instance ]                     = $hit['software'];
+            $software[ $instance ]                      = $hit['software'];
         }
 
         $by_link = array_map( 'count', $pairs );
@@ -626,9 +671,12 @@ final class StatsMetrics {
             'instances'     => count( $per_instance ),
             'links'         => count( $pairs ),
             'fetches'       => $fetches,
-            'by_link'       => array_slice( $by_link, 0, self::TOP_N, true ),           // Link => Anzahl Instanzen
-            'top_instances' => array_slice( $top_instances, 0, 15, true ),              // Instanz => Anzahl Links
-            'software'      => self::top_counts( array_values( $software ), PHP_INT_MAX ), // Software => Anzahl Instanzen
+            // Link => Anzahl Instanzen.
+            'by_link'       => array_slice( $by_link, 0, self::TOP_N, true ),
+            // Instanz => Anzahl Links.
+            'top_instances' => array_slice( $top_instances, 0, 15, true ),
+            // Software => Anzahl Instanzen.
+            'software'      => self::top_counts( array_values( $software ), PHP_INT_MAX ),
         ];
     }
 
@@ -640,9 +688,12 @@ final class StatsMetrics {
      */
     private static function clients( array $clicks ): array {
         $cache  = [];
-        $parsed = array_map( static function ( $c ) use ( &$cache ) {
-            return $cache[ $c['ua'] ] ??= StatsClassifier::parse_ua( $c['ua'] );
-        }, $clicks );
+        $parsed = array_map(
+            static function ( $c ) use ( &$cache ) {
+                return $cache[ $c['ua'] ] ??= StatsClassifier::parse_ua( $c['ua'] );
+            },
+            $clicks
+        );
         return [
             'device'  => self::top_counts( array_column( $parsed, 'device' ) ),
             'os'      => self::top_counts( array_column( $parsed, 'os' ) ),
