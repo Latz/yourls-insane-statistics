@@ -19,7 +19,7 @@ The interface is available in German and English. The language follows the brows
 
 - YOURLS 1.10 (tested with 1.10.7-dev), PHP 8.1+ with the `intl` extension (optional: without it, country codes are shown instead of country names)
 - A current browser (the dashboard uses native `popover`, `dialog`, CSS nesting and `Map.groupBy`)
-- A private install (`YOURLS_PRIVATE` set to `true`), see [Privacy](#privacy)
+- A private install (`YOURLS_PRIVATE` set to `true`). On a public install the page refuses to run, see [Privacy](#privacy)
 
 ## Installation
 
@@ -94,7 +94,7 @@ Links with 3xx, 4xx or 5xx status or a connection problem are listed, sorted by 
 
 ## Privacy
 
-- The page shows **no IP addresses**, but it exposes link data, referrers and click statistics. It uses the same access control as the rest of the YOURLS admin area. On a **public** install (`YOURLS_PRIVATE = false`) the admin area needs no login, so anyone could open this page and change its settings. Run it only on private installs.
+- The page shows **no IP addresses**, but it exposes link data, referrers and click statistics, and its settings can be changed. On a **public** install (`YOURLS_PRIVATE = false`) the YOURLS admin area needs no login, so the plugin **refuses to run there**: the page answers HTTP 403 with the notice *The statistics page is only available on private installs*, and settings cannot be saved. This also applies when another plugin makes the install public through the `is_private` filter. On a private install the normal YOURLS login protects the page.
 - All libraries (ECharts, Basecoat UI) and the map data are bundled in `assets/vendor/`. The dashboard makes **no requests to third-party servers**. Only when you Ctrl+click a referrer website does your browser open that website.
 - Nothing is written to the click log or the link table. The only things stored on the server are the two options above.
 
@@ -110,6 +110,12 @@ Run the self-check (classification, metrics, filters, language detection, format
 php -d zend.assertions=1 tests/selfcheck.php
 ```
 
+Check the protection of public installs (needs the plugin inside a YOURLS install; simulates a public install and an attempt to save settings, prints `OK`):
+
+```
+php tests/guard.php
+```
+
 Structure:
 
 ```
@@ -122,6 +128,8 @@ assets/stats.js          charts (ECharts), drill-down, layout, theme
 assets/stats.css         layout and small additions on top of Basecoat
 assets/vendor/           ECharts, Basecoat UI, world map data (see below)
 tools/build-world.cjs    regenerates assets/vendor/world.json
+tests/selfcheck.php      unit checks without a database
+tests/guard.php          protection of public installs (needs a YOURLS install)
 ```
 
 Texts are written in German in the source and translated through the table in `includes/I18n.php`; a missing translation falls back to the German text.

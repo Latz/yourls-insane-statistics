@@ -102,6 +102,9 @@ final class StatsI18n {
         'Anordnung der Diagramme'       => 'Chart layout',
         'Karten lassen sich am Griff ⠿ verschieben und mit ✕ bzw. über „Diagramme“ ausblenden; beides wird in diesem Browser gespeichert.' => 'Drag cards by the ⠿ handle and hide them with ✕ or via “Charts”; both are stored in this browser.',
         'Anordnung & Sichtbarkeit zurücksetzen' => 'Reset layout & visibility',
+        // Schutz öffentlicher Installationen
+        'Nicht verfügbar'               => 'Unavailable',
+        'Die Statistikseite ist nur auf privaten Installationen verfügbar (<code>YOURLS_PRIVATE</code> = <code>true</code>). Auf einer öffentlichen Installation könnte jeder die Link- und Klickdaten sehen und die Einstellungen ändern.' => 'The statistics page is only available on private installs (<code>YOURLS_PRIVATE</code> = <code>true</code>). On a public install anyone could see the link and click data and change the settings.',
         // Top-Referrer
         'Top-Referrer (Websites)'       => 'Top referrers (websites)',
         'Referrer-Website'              => 'Referrer website',

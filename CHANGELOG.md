@@ -5,6 +5,7 @@
 ### Added
 
 #### Major
+- **[Major]** Top-Referrer (Websites): einzelne Referrer-Domains statt nur Gruppen (Top 15, mit Gruppe im Tooltip), Klick filtert auf die Website, Strg+Klick öffnet sie; Klicks ohne Referrer werden separat ausgewiesen (2026-11-30)
 - **[Major]** Drill-down: Ein Klick auf einen Balken (Referrer, Land, Gerät, Betriebssystem, Browser, Domain, UTM, Link), ein Land auf der Weltkarte, einen Balken der Zeitreihe oder einen Tag im Jahreskalender filtert die gesamte Auswertung; aktive Filter erscheinen als entfernbare Chips, Strg+Klick auf einen Link-Balken öffnet weiter die YOURLS-Infoseite (2026-11-30)
 - **[Major]** Diagramme lassen sich per ✕ in der Karte oder über das Menü „Diagramme“ (gruppiert nach Zeit, Herkunft, Link-Auswertungen, Technik) aus- und einblenden; Auswahl wird im Browser gespeichert, ausgeblendete Diagramme werden nicht gezeichnet (2026-11-30)
 - **[Major]** Diagramm-Karten per Drag-and-drop am Griff oder per Pfeiltasten verschiebbar; Anordnung wird im Browser gespeichert, Zurücksetzen in den Einstellungen (2026-11-30)
@@ -20,6 +21,7 @@
 - **[Major]** Zweisprachige Oberfläche Deutsch/Englisch; Sprache nach Browser-Einstellung, Fallback Englisch (2026-11-30)
 
 #### Minor
+- README (englisch) und MIT-Lizenzdatei; Prüfskript `tests/guard.php` für den Schutz öffentlicher Installationen (2026-11-30)
 - Klick-Log für Lebenszyklus und Jahreskalender wird in einer gemeinsamen SQL-Abfrage pro Tag verdichtet (2026-11-30)
 - Konzentrationskurve (Pareto): Anteil der Links → Anteil der Klicks, mit Kennzahlen „x % der Links bringen 80 % der Klicks“ und Anteil der Top 10 % (2026-11-30)
 - Hinweiskarte, solange es keine Fediverse-Abrufe bzw. keine ruhenden Links oder Evergreens gibt (2026-11-30)
@@ -39,6 +41,7 @@
 ### Fixed
 
 #### Minor
+- Sicherheit: Auf öffentlichen YOURLS-Installationen (`YOURLS_PRIVATE = false` oder Filter `is_private`) verweigert die Statistikseite jetzt mit HTTP 403, da der Admin-Bereich dort keine Anmeldung verlangt; auch das Speichern der Einstellungen ist gesperrt (2026-11-30)
 - Menü „Diagramme“ ist im geschlossenen Zustand nicht mehr als leere Karte über der Filterleiste sichtbar (2026-11-30)
 - Zeitreihe zeigt Bot-Klicks jetzt unabhängig vom Traffic-Filter (2026-11-30)
 - „Anwenden“-Button steht bei breitem Fenster in der Filterzeile; schmale Fenster brechen ohne seitlichen Überlauf um (2026-11-30)

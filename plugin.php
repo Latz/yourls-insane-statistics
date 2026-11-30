@@ -69,11 +69,34 @@ final class StatsPlugin {
     }
 
     /**
+     * Verweigert die Seite auf öffentlichen Installationen und beendet die Anfrage.
+     *
+     * Auf einer öffentlichen Installation (YOURLS_PRIVATE = false, oder per Filter 'is_private') verlangt der
+     * Admin-Bereich keine Anmeldung: Jeder könnte Link- und Klickdaten sehen und die Einstellungen ändern.
+     * Gleiches Vorgehen wie bei api-click-log. yourls_is_private() berücksichtigt auch den Filter 'is_private'.
+     *
+     * @return void Kehrt nur auf privaten Installationen zurück.
+     */
+    private static function require_private(): void {
+        if ( yourls_is_private() ) {
+            return;
+        }
+        yourls_die(
+            StatsI18n::t( 'Die Statistikseite ist nur auf privaten Installationen verfügbar (<code>YOURLS_PRIVATE</code> = <code>true</code>). Auf einer öffentlichen Installation könnte jeder die Link- und Klickdaten sehen und die Einstellungen ändern.' ),
+            StatsI18n::t( 'Nicht verfügbar' ),
+            403
+        );
+    }
+
+    /**
      * Einstellungen speichern, Filter lesen, rechnen, Seite ausgeben.
+     *
+     * Die Prüfung steht ganz vorn, damit auch das Speichern der Einstellungen (POST) abgedeckt ist.
      *
      * @return void
      */
     public static function render(): void {
+        self::require_private();
         $notice = '';
         if ( isset( $_POST['stats_settings'] ) ) {
             yourls_verify_nonce( 'stats_settings' );
