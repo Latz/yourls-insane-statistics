@@ -458,7 +458,7 @@ final class StatsView {
      *
      * @param  array<string, mixed> $f       Aktive Filter.
      * @param  string[]             $without Drill-Filter, die weggelassen werden.
-     * @return string "?page=stats&…"
+     * @return string "?page=insane-statistics&…"
      */
     private static function query( array $f, array $without = [] ): string {
         $q = [ 'page' => StatsPlugin::SLUG, 'range' => $f['range'], 'bots' => $f['bots'] ];
