@@ -1,5 +1,7 @@
 # Insane Statistics
 
+**All the statistics you never knew you wanted.**
+
 YOURLS plugin that adds an analytics dashboard to the admin area: key figures with trends, time series, a world map, a year calendar, link performance, referrers, devices and more. Everything is computed from the data YOURLS already stores (the `url` and `log` tables). The plugin does not collect anything itself and does not change your database.
 
 The interface is available in German and English. The language follows the browser.

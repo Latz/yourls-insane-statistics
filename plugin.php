@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Insane Statistics
  * Plugin URI: https://github.com/Latz/yourls-insane-statistics
- * Description: Analytics dashboard for the click log: key figures with trends, time series, world map, year calendar, heatmaps, link performance, referrers, devices, Fediverse reach. German and English.
+ * Description: All the statistics you never knew you wanted.
  * Version: 1.0
  * Author: Latz
  * Author URI: https://github.com/Latz
