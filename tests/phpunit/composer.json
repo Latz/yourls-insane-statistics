@@ -1,6 +1,6 @@
 {
-  "name": "yourls-statistics-analytics/tests",
-  "description": "PHPUnit and static analysis (PHPStan) for the Statistics & Analytics plugin",
+  "name": "yourls-insane-statistics/tests",
+  "description": "PHPUnit and static analysis (PHPStan) for the Insane statistics plugin",
   "type": "project",
   "config": {
     "process-timeout": 0,

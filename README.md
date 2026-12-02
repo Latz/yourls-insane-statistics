@@ -1,4 +1,4 @@
-# Statistics & Analytics
+# Insane statistics
 
 YOURLS plugin that adds an analytics dashboard to the admin area: key figures with trends, time series, a world map, a year calendar, link performance, referrers, devices and more. Everything is computed from the data YOURLS already stores (the `url` and `log` tables). The plugin does not collect anything itself and does not change your database.
 
@@ -23,9 +23,9 @@ The interface is available in German and English. The language follows the brows
 
 ## Installation
 
-1. Copy the folder into `user/plugins/`, for example `user/plugins/stats/`.
+1. Copy the folder into `user/plugins/`, for example `user/plugins/insane-statistics/`.
 2. Activate the plugin in the admin area under *Manage Plugins*.
-3. Open it from the plugin menu entry **Statistics** (`admin/plugins.php?page=stats`).
+3. Open it from the plugin menu entry **Insane statistics** (`admin/plugins.php?page=insane-statistics`).
 
 No configuration is needed. The page works on the existing click log right away.
 

@@ -33,9 +33,7 @@ final class StatsI18n {
 
     private const EN = [
         // Seite & Kopf.
-        'Statistik'                                        => 'Statistics',
         'Statistik – YOURLS'                               => 'Statistics – YOURLS',
-        'Statistik & Analyse'                              => 'Statistics & Analytics',
         '← YOURLS-Admin'                                   => '← YOURLS admin',
         'Einstellungen'                                    => 'Settings',
         'Dunkles Design'                                   => 'Dark theme',

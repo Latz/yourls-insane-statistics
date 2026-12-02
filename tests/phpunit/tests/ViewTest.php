@@ -66,8 +66,8 @@ final class ViewTest extends TestCase {
     public function test_page_is_translated(): void {
         $de = $this->page( [], 'de' );
         $en = $this->page( [], 'en' );
-        $this->assertStringContainsString( 'Statistik &amp; Analyse', $de );
-        $this->assertStringContainsString( 'Statistics &amp; Analytics', $en );
+        $this->assertStringContainsString( 'Insane statistics', $de );
+        $this->assertStringContainsString( 'Insane statistics', $en );
         $this->assertStringContainsString( '<html lang="en">', $en );
         $this->assertSame( 'en-US', $this->data_of( $en )['i18n']['locale'] );
     }

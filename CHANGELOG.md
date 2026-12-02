@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+#### Minor
+- Plugin umbenannt in „Insane statistics“: Name, Seitentitel und Menüeintrag, Ordner `insane-statistics` (Seite `admin/plugins.php?page=insane-statistics`), Repository `yourls-insane-statistics`; nach dem Umbenennen des Ordners muss das Plugin in YOURLS einmal neu aktiviert werden (2026-12-02)
+
 ## [1.0.0] - 2026-12-02
 
 ### Added
