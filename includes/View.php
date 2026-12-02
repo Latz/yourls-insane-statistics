@@ -391,7 +391,7 @@ final class StatsView {
 
         echo '<header class="ystats-header">';
         echo '<a class="btn" data-variant="ghost" data-size="sm" href="' . yourls_esc_attr( yourls_admin_url( 'index.php' ) ) . '">' . yourls_esc_html( StatsI18n::t( '← YOURLS-Admin' ) ) . '</a>';
-        echo '<h1>' . yourls_esc_html( StatsI18n::t( 'Insane statistics' ) ) . '</h1>';
+        echo '<h1>' . yourls_esc_html( StatsI18n::t( 'Insane Statistics' ) ) . '</h1>';
         echo '<div class="ystats-actions">';
         // Sprache erzwingen; "Auto" = Browser entscheidet. stats.js setzt das Cookie und lädt neu.
         $forced = StatsI18n::forced();

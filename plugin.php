@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name: Insane statistics
+ * Plugin Name: Insane Statistics
  * Plugin URI: https://github.com/Latz/yourls-insane-statistics
  * Description: Analytics dashboard for the click log: key figures with trends, time series, world map, year calendar, heatmaps, link performance, referrers, devices, Fediverse reach. German and English.
  * Version: 1.0
@@ -58,7 +58,7 @@ final class StatsPlugin {
      * @return void
      */
     public static function register_page(): void {
-        yourls_register_plugin_page( self::SLUG, StatsI18n::t( 'Insane statistics' ), [ 'StatsPlugin', 'page' ] );
+        yourls_register_plugin_page( self::SLUG, StatsI18n::t( 'Insane Statistics' ), [ 'StatsPlugin', 'page' ] );
     }
 
     /**
