@@ -97,7 +97,7 @@ final class MetricsTest extends TestCase {
         $this->assertSame( 50.0, (float) $r['kpis']['zero_share']['value'], 'link b has no click' );
         $this->assertSame( 1, (int) $r['kpis']['links']['value'], 'link b is new in the period' );
         $this->assertSame( 6, $r['bursts']['a']['last24'] );
-        $this->assertSame( [ 'nl' => 6 ], $r['utm']['utm_source'] );
+        $this->assertSame( [ 0, 0, 0, 0, 0, 0, 6 ], $r['bursts']['a']['spark'], 'daily clicks of the last 7 days, oldest first' );
         $this->assertSame( 6, array_sum( array_map( 'array_sum', $r['heatmap'] ) ) );
         $this->assertEquals( 0.0, $r['decay']['d7'], 'the link is 10 days old' );
         $this->assertSame( 6, array_sum( array_column( $r['series']['buckets'], 'human' ) ) );
@@ -141,8 +141,6 @@ final class MetricsTest extends TestCase {
         $this->assertSame( 1, $n( [ 'device' => 'Mobil' ] ) );
         $this->assertSame( 1, $n( [ 'os' => 'iOS', 'country' => 'US' ] ), 'filters combine with AND' );
         $this->assertSame( 0, $n( [ 'os' => 'iOS', 'country' => 'DE' ] ) );
-        $this->assertSame( 2, $n( [ 'utm_source' => 'nl' ] ), 'UTM filters links, not clicks' );
-        $this->assertSame( 1, $n( [ 'utm_source' => '(keine)' ] ) );
         $this->assertSame( 0, $n( [ 'browser' => 'Safari', 'ref' => 'Suchmaschinen' ] ) );
         $this->assertSame( 3, $n( [ 'device' => '' ] ), 'empty value = not set' );
         $this->assertSame( 1, $n( [ 'refhost' => 't.co' ] ) );
@@ -257,7 +255,8 @@ final class MetricsTest extends TestCase {
         $this->assertSame( 3, $rh['none'], 'direct, empty and unreadable referrers have no host' );
         $this->assertSame( 3, $rh['distinct'] );
         $this->assertSame( 6, $rh['referred'] );
-        $this->assertSame( [ 'hosts' => [], 'none' => 0, 'distinct' => 0, 'referred' => 0 ], StatsMetrics::referrer_hosts( [], [] ) );
+        $this->assertSame( array_keys( $rh['hosts'] ), array_keys( $rh['all'] ), 'few hosts: the list holds the same sites' );
+        $this->assertSame( [ 'hosts' => [], 'all' => [], 'none' => 0, 'distinct' => 0, 'referred' => 0 ], StatsMetrics::referrer_hosts( [], [] ) );
     }
 
     public function test_fediverse_reach_counts_distinct_instances(): void {
@@ -276,5 +275,53 @@ final class MetricsTest extends TestCase {
         $this->assertSame( [ 'a' => 2, 'b' => 1 ], $fedi['by_link'] );
         $this->assertSame( [ 'Mastodon' => 2, 'Akkoma' => 1 ], $fedi['software'] );
         $this->assertSame( 0, StatsMetrics::fediverse( [] )['instances'] );
+    }
+
+    public function test_visitors_new_vs_returning(): void {
+        $day    = 86400;
+        $cur    = [
+            $this->click( 'a', 0, ip: '1' ),
+            $this->click( 'a', 2 * $day, ip: '1' ),   // same visitor, second day → returning
+            $this->click( 'a', 0, ip: '2' ),          // seen in previous period → returning
+            $this->click( 'a', 0, ip: '3' ),          // new
+            $this->click( 'a', 60, ip: '3' ),         // same day → still new
+        ];
+        $prev   = [ $this->click( 'a', 10 * $day, ip: '2' ) ];
+        $this->assertSame( [ 'new' => 1, 'returning' => 2 ], StatsMetrics::visitors( $cur, $prev, 0 ) );
+        $this->assertSame( [ 'new' => 0, 'returning' => 0 ], StatsMetrics::visitors( [], [], 0 ) );
+    }
+
+    public function test_movers(): void {
+        $cur  = [ ...array_fill( 0, 5, $this->click( 'up', 0 ) ), $this->click( 'same', 0 ), $this->click( 'down', 0 ) ];
+        $prev = [ ...array_fill( 0, 1, $this->click( 'up', 0 ) ), $this->click( 'same', 0 ), ...array_fill( 0, 4, $this->click( 'down', 0 ) ), $this->click( 'gone', 0 ) ];
+        $m    = StatsMetrics::movers( $cur, $prev );
+        $this->assertSame( [ 'up' => [ 'now' => 5, 'before' => 1, 'delta' => 4 ] ], $m['up'] );
+        $this->assertSame( [ 'down', 'gone' ], array_keys( $m['down'] ), 'largest drop first, links without any click now included' );
+        $this->assertSame( -3, $m['down']['down']['delta'] );
+    }
+
+    public function test_link_age_buckets_and_peak_days(): void {
+        $links  = [ 'a' => [ 'created' => $this->now - 40 * 86400 ] ];
+        $clicks = [ $this->click( 'a', 0 ), $this->click( 'a', 86400 * 38 ), $this->click( 'a', 86400 * 39 + 1 ) ];
+        $age    = StatsMetrics::link_age( $clicks, $links );
+        $this->assertSame( [ '≤ 1 Tag', '1–7 Tage', '7–30 Tage', '30–90 Tage', '> 90 Tage' ], array_keys( $age ) );
+        $this->assertSame( [ 1, 1, 0, 1, 0 ], array_values( $age ) );   // link age 1 d − 1 s, 2 d, 40 d
+
+        $peaks = StatsMetrics::peak_days( [ $this->click( 'a', 0 ), $this->click( 'b', 60 ), $this->click( 'b', 120 ), $this->click( 'a', 86400 ) ], 0, 1 );
+        $this->assertSame( [ '2026-11-15' => [ 'n' => 3, 'keyword' => 'b', 'keyword_n' => 2 ] ], $peaks );
+    }
+
+    public function test_bot_families(): void {
+        $bots = [
+            [ 'ua' => 'Mozilla/5.0 (compatible; GPTBot/1.2)', 'bot' => true ],
+            [ 'ua' => 'Mozilla/5.0 (compatible; Googlebot/2.1)', 'bot' => true ],
+            [ 'ua' => 'Mastodon/4.3.0 (http.rb/5.2.0; +https://chaos.social/) Bot', 'bot' => true ],
+            [ 'ua' => 'curl/8.0', 'bot' => true ],
+            [ 'ua' => self::HUMAN, 'bot' => false ],
+        ];
+        $this->assertSame(
+            [ 'KI-Crawler' => 1, 'Suchmaschinen-Crawler' => 1, 'Fediverse' => 1, 'Skripte/Tools' => 1 ],
+            StatsMetrics::bot_families( $bots )
+        );
     }
 }

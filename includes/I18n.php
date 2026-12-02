@@ -13,10 +13,15 @@
  */
 final class StatsI18n {
 
-    /** Unterstützte Sprachen; die erste ist der Fallback für alle anderen Browser-Sprachen. */
+
+    /**
+     * Unterstützte Sprachen; die erste ist der Fallback für alle anderen Browser-Sprachen.
+     */
     public const LANGS = [ 'en', 'de' ];
 
-    /** Cookie mit der erzwungenen Sprache (de|en); fehlt er, entscheidet der Browser. */
+    /**
+     * Cookie mit der erzwungenen Sprache (de|en); fehlt er, entscheidet der Browser.
+     */
     public const COOKIE = 'ystats_lang';
 
     /**
@@ -89,8 +94,6 @@ final class StatsI18n {
         'Länder'                                           => 'Countries',
         'Gerätetyp'                                        => 'Device type',
         'Betriebssystem'                                   => 'Operating system',
-        'UTM-Parameter'                                    => 'UTM parameters',
-        'Keine der geklickten Ziel-URLs enthält utm_source, utm_medium oder utm_campaign. Hänge sie beim Kürzen an die Ziel-URL an (z. B. ?utm_source=mastodon&utm_medium=social), dann erscheinen hier die Auswertungen nach Quelle, Kanal und Kampagne.' => 'None of the clicked target URLs contains utm_source, utm_medium or utm_campaign. Append them to the target URL when shortening (e.g. ?utm_source=mastodon&utm_medium=social) to see reports by source, medium and campaign here.',
         'Link-Hygiene'                                     => 'Link health',
         'Keine Statusdaten vorhanden. Ein Link-Checker kann sie über den Filter „stats_link_status“ liefern.' => 'No status data available. A link checker can provide it via the “stats_link_status” filter.',
         'Alle geprüften Ziele antworten mit 2xx.'          => 'All checked targets respond with 2xx.',
@@ -107,9 +110,6 @@ final class StatsI18n {
         'Kartendaten konnten nicht geladen werden.'        => 'Map data could not be loaded.',
         // Anordnung.
         '„%s“ verschieben (ziehen oder Pfeiltasten)'       => 'Move “%s” (drag or arrow keys)',
-        'Anordnung der Diagramme'                          => 'Chart layout',
-        'Karten lassen sich am Griff ⠿ verschieben und mit ✕ bzw. über „Diagramme“ ausblenden; beides wird in diesem Browser gespeichert.' => 'Drag cards by the ⠿ handle and hide them with ✕ or via “Charts”; both are stored in this browser.',
-        'Anordnung & Sichtbarkeit zurücksetzen'            => 'Reset layout & visibility',
         // Schutz öffentlicher Installationen.
         'Nicht verfügbar'                                  => 'Unavailable',
         'Die Statistikseite ist nur auf privaten Installationen verfügbar (<code>YOURLS_PRIVATE</code> = <code>true</code>). Auf einer öffentlichen Installation könnte jeder die Link- und Klickdaten sehen und die Einstellungen ändern.' => 'The statistics page is only available on private installs (<code>YOURLS_PRIVATE</code> = <code>true</code>). On a public install anyone could see the link and click data and change the settings.',
@@ -172,6 +172,66 @@ final class StatsI18n {
         '1–7 Tage'                                         => '1–7 days',
         '> 7 Tage'                                         => '> 7 days',
         'Nie'                                              => 'Never',
+        'Ansicht: %s'                                      => 'View: %s',
+        'Balken'                                           => 'Bars',
+        'Torte'                                            => 'Pie',
+        'Säulen'                                           => 'Columns',
+        'Gestapelter Balken'                               => 'Stacked bar',
+        'Abweichung'                                       => 'Diverging',
+        'Heatmap'                                          => 'Heatmap',
+        'Streudiagramm'                                    => 'Scatter plot',
+        'Zeitverlauf'                                      => 'Timeline',
+        'Tabelle mit Mini-Verlauf'                         => 'Table with sparklines',
+        'Tabelle'                                          => 'Table',
+        '7 Tage'                                           => '7 days',
+        'Veränderung der Klicks gegenüber der Vorperiode: Gewinner grün, Verlierer rot; Tooltip = Klicks vorher und jetzt.' => 'Change in clicks versus the previous period: winners green, losers red; tooltip = clicks before and now.',
+        'Auswertung'                                       => 'Reports',
+        'Gilt für alle Nutzer dieser Installation und wird auf dem Server gespeichert.' => 'Applies to all users of this installation and is stored on the server.',
+        'Bots und Link-Previews'                           => 'Bots and link previews',
+        'Ein Muster pro Zeile. Ein Klick zählt als Bot, wenn sein User-Agent das Muster enthält (Groß-/Kleinschreibung egal).' => 'One pattern per line. A click counts as a bot if its user agent contains the pattern (case-insensitive).',
+        'Standardliste wiederherstellen'                   => 'Restore default list',
+        'Eine Domain pro Zeile. Klicks von diesen Seiten erscheinen in der Referrer-Gruppe „Eigene Domains“.' => 'One domain per line. Clicks from these sites appear in the referrer group “Own domains”.',
+        'Gemerkte Ansicht'                                 => 'Remembered view',
+        'Diese Seite merkt sich in diesem Browser (nicht auf dem Server):' => 'This page remembers in this browser (not on the server):',
+        'Anordnung und Sichtbarkeit der Karten'            => 'Order and visibility of the cards',
+        'Gewählte Ansicht je Diagramm (Balken, Torte …)'   => 'Chosen view per chart (bars, pie …)',
+        'Zuletzt angewendete Filter'                       => 'Last applied filters',
+        'Zurücksetzen stellt für alles die Standardansicht wieder her; die Seite lädt dabei neu. Die Einstellungen oben sind davon nicht betroffen.' => 'Resetting restores the default view for all of this; the page reloads. The settings above are not affected.',
+        'Gemerkte Ansicht zurücksetzen'                    => 'Reset remembered view',
+        'Alle Referrer-Websites anzeigen'                  => 'Show all referrer websites',
+        'Alle Referrer-Websites'                           => 'All referrer websites',
+        'Website oder Gruppe suchen …'                     => 'Search website or group …',
+        'Website'                                          => 'Website',
+        'Gruppe'                                           => 'Group',
+        'Anteil'                                           => 'Share',
+        'Keine Treffer.'                                   => 'No matches.',
+        'Klick auf eine Website: Auswertung darauf filtern.' => 'Click a website to filter the report on it.',
+        'Klickstärkste Tage'                               => 'Peak days',
+        'Die 5 Tage mit den meisten Klicks im Zeitraum; Tooltip = stärkster Link dieses Tages.' => 'The 5 days with the most clicks in the period; tooltip = strongest link of that day.',
+        'Stärkster Link: %1$s (%2$s Klicks)'               => 'Strongest link: %1$s (%2$s clicks)',
+        'Klicks nach Link-Alter'                           => 'Clicks by link age',
+        'Wie alt der Link zum Zeitpunkt des Klicks war: Zeigt, ob ein Link nur kurz zündet oder lange weiterwirkt.' => 'How old the link was when clicked: shows whether a link flares up briefly or keeps working for long.',
+        '≤ 1 Tag'                                          => '≤ 1 day',
+        '7–30 Tage'                                        => '7–30 days',
+        '30–90 Tage'                                       => '30–90 days',
+        '> 90 Tage'                                        => '> 90 days',
+        'Gewinner & Verlierer'                             => 'Winners & losers',
+        'Für den Gesamtzeitraum gibt es keine Vorperiode zum Vergleich.' => 'There is no previous period to compare with for the whole period.',
+        'Vorperiode: %1$s → jetzt: %2$s'                   => 'Previous period: %1$s → now: %2$s',
+        'Neue vs. wiederkehrende Besucher'                 => 'New vs. returning visitors',
+        'Besucher = IP + User-Agent (Näherung). Wiederkehrend: Klicks an mindestens zwei Tagen im Zeitraum oder schon in der Vorperiode.' => 'Visitor = IP + user agent (approximation). Returning: clicks on at least two days in the period or already in the previous period.',
+        'Neue Besucher'                                    => 'New visitors',
+        'Wiederkehrende Besucher'                          => 'Returning visitors',
+        'Besucher'                                         => 'visitors',
+        'Bot-Familien'                                     => 'Bot families',
+        'Bot-Klicks nach Art des Absenders, unabhängig vom Traffic-Filter.' => 'Bot clicks by type of sender, regardless of the traffic filter.',
+        'Fediverse'                                        => 'Fediverse',
+        'KI-Crawler'                                       => 'AI crawlers',
+        'Suchmaschinen-Crawler'                            => 'Search engine crawlers',
+        'SEO/Monitoring'                                   => 'SEO/monitoring',
+        'Link-Vorschau'                                    => 'Link previews',
+        'Skripte/Tools'                                    => 'Scripts/tools',
+        'Sonstige Bots'                                    => 'Other bots',
         'Ruhende Links (seit %d Tagen kein Klick)'         => 'Dormant links (no click for %d days)',
         'Keine ruhenden Links – jeder Link mit Klicks wurde in diesem Zeitraum noch geklickt.' => 'No dormant links – every link with clicks was clicked within that time.',
         '%s Links ruhen. Balken = Klicks insgesamt, Tooltip = letzter Klick.' => '%s dormant links. Bar = total clicks, tooltip = last click.',
@@ -191,16 +251,14 @@ final class StatsI18n {
         'Anzahl Instanzen je Server-Software.'             => 'Number of instances per server software.',
         'Keine Vorschau-Abrufe von Fediverse-Instanzen im Zeitraum. Wird ein Kurzlink z. B. auf Mastodon geteilt, ruft jede Instanz, die den Beitrag anzeigt, einmal die Vorschau ab – hier erscheint dann, wie weit sich der Link verbreitet hat.' => 'No preview fetches from Fediverse instances in this period. When a short link is shared on e.g. Mastodon, every instance that displays the post fetches the preview once – this section then shows how far the link has spread.',
         // Einstellungen.
-        'Gelten für alle Auswertungen.'                    => 'Apply to all reports.',
-        'Bot-/Previewer-Muster (eine pro Zeile, Teilstring im User-Agent)' => 'Bot/preview patterns (one per line, substring of the user agent)',
-        'Eigene Domains (eine pro Zeile)'                  => 'Own domains (one per line)',
-        'Abbrechen'                                        => 'Cancel',
         'Speichern'                                        => 'Save',
         'Schließen'                                        => 'Close',
         // Kategorien aus Metrics/Classifier.
         'Unbekannt'                                        => 'Unknown',
         'Suchmaschinen'                                    => 'Search engines',
         'Eigene Domains'                                   => 'Own domains',
+        'Eigene IP-Adressen ausschließen'                  => 'Exclude own IP addresses',
+        'Eine IP-Adresse pro Zeile (IPv4 oder IPv6, exakt). Klicks von diesen Adressen fließen in keine Auswertung ein, z. B. eigene Testklicks.' => 'One IP address per line (IPv4 or IPv6, exact). Clicks from these addresses are left out of every analysis, e.g. your own test clicks.',
         'Sonstige Websites'                                => 'Other websites',
         '(keine)'                                          => '(none)',
         '(ungültig)'                                       => '(invalid)',
@@ -215,7 +273,7 @@ final class StatsI18n {
     /**
      * Wählt die Sprache aus einem Accept-Language-Header (mit q-Werten). Erste unterstützte gewinnt.
      *
-     * @param string $header z. B. "de-DE,de;q=0.9,en;q=0.8".
+     * @param  string $header z. B. "de-DE,de;q=0.9,en;q=0.8".
      * @return string 'de' oder 'en' (Fallback).
      */
     public static function detect( string $header ): string {
@@ -261,7 +319,7 @@ final class StatsI18n {
     /**
      * Sprache fest setzen (Tests).
      *
-     * @param string $lang 'de' oder 'en'.
+     * @param  string $lang 'de' oder 'en'.
      * @return void
      */
     public static function set( string $lang ): void {
@@ -271,8 +329,9 @@ final class StatsI18n {
     /**
      * Übersetzt einen deutschen Quelltext; optionale sprintf-Argumente.
      *
-     * @param string           $de   Deutscher Text (Schlüssel).
-     * @param string|int|float ...$args Werte für %s/%d.
+     * @param  string           $de      Deutscher Text
+     *                                   (Schlüssel).
+     * @param  string|int|float ...$args Werte für %s/%d.
      * @return string
      */
     public static function t( string $de, string|int|float ...$args ): string {
@@ -283,8 +342,8 @@ final class StatsI18n {
     /**
      * Zahl im Format der aktiven Sprache (1.234,5 bzw. 1,234.5).
      *
-     * @param float|int $n        Zahl.
-     * @param int       $decimals Nachkommastellen.
+     * @param  float|int $n        Zahl.
+     * @param  int       $decimals Nachkommastellen.
      * @return string
      */
     public static function num( float|int $n, int $decimals = 0 ): string {
@@ -305,7 +364,7 @@ final class StatsI18n {
     /**
      * Ländername zum ISO-Code in der aktiven Sprache (PHP-Erweiterung intl), sonst der Code selbst.
      *
-     * @param string $code ISO 3166-1 Alpha-2, z. B. "DE"; "Unbekannt" wird nur übersetzt.
+     * @param  string $code ISO 3166-1 Alpha-2, z. B. "DE"; "Unbekannt" wird nur übersetzt.
      * @return string z. B. "Deutschland" bzw. "Germany".
      */
     public static function country( string $code ): string {
@@ -319,7 +378,7 @@ final class StatsI18n {
     /**
      * Datum im Format der aktiven Sprache (Ortszeit laut YOURLS_HOURS_OFFSET, falls YOURLS geladen).
      *
-     * @param int $ts Unix-Zeit (UTC).
+     * @param  int $ts Unix-Zeit (UTC).
      * @return string z. B. "30.11.2026" bzw. "2026-11-30".
      */
     public static function date( int $ts ): string {

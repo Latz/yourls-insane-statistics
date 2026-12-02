@@ -1,8 +1,22 @@
 /* Layout der Statistikseite; Komponenten-Optik kommt aus Basecoat (vendor/basecoat.cdn.min.css). */
 
+/* Glass-Optik: Karten halbtransparent über weichem Verlaufshintergrund. */
 body {
-  background: var(--background);
+  background:
+    radial-gradient(60rem 40rem at 10% -10%, color-mix(in oklab, var(--primary) 18%, transparent), transparent),
+    radial-gradient(50rem 35rem at 100% 0%, color-mix(in oklab, oklch(.65 .15 250) 14%, transparent), transparent),
+    var(--background);
+  background-attachment: fixed;
   color: var(--foreground);
+}
+
+.ystats .card,
+.ystats-menu {
+  background: light-dark(rgb(255 255 255 / .55), rgb(255 255 255 / .05));
+  backdrop-filter: blur(16px) saturate(1.4);
+  border: 1px solid light-dark(rgb(0 0 0 / .08), rgb(255 255 255 / .1));
+  border-radius: 1rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .12), inset 0 1px 0 rgb(255 255 255 / .08);
 }
 
 .ystats {
@@ -116,6 +130,11 @@ body {
   &[style*='--rows'] { block-size: calc(var(--rows) * 1.9rem + 2.5rem); }
   .wide & { block-size: 20rem; }
   &[data-chart='heatmap'] { block-size: 18rem; }
+  /* Darstellung (data-mode, von stats.js): feste Höhen statt zeilenabhängiger Balkenhöhe; steht nach der --rows-Regel. */
+  &[data-mode='pie'] { block-size: var(--pie-h, 20rem); }
+  &[data-mode='column'], &[data-mode='scatter'], &[data-mode='timeline'] { block-size: 18rem; }
+  &[data-mode='stack'] { block-size: 9rem; }
+  &[data-mode='heatmap'] { block-size: calc(var(--rows) * 2.2rem + 5rem); }
   &[data-chart='decay'] { block-size: 9rem; }
   &[data-chart='calendar'] { block-size: 14rem; }
   /* Kreuzauswertungen: Höhe wächst mit der Zahl der Zeilen (Geräte bzw. Referrer-Gruppen). */
@@ -133,7 +152,12 @@ body {
   gap: .125rem;
 }
 
-.ystats-hide { color: var(--muted-foreground); }
+.ystats-hide,
+.ystats-view { color: var(--muted-foreground); }
+
+/* Trending: Mini-Verlauf (5. Spalte) per Umschalter ausblenden. */
+.ystats-spark { color: var(--primary); vertical-align: middle; }
+[data-card='trending'][data-nospark] :is(th, td):nth-child(5) { display: none; }
 
 /* Menü "Diagramme": natives popover, rechts unter der Kopfzeile. */
 .ystats-menu {
@@ -221,12 +245,46 @@ body {
   & select { block-size: 2rem; inline-size: auto; padding-block: 0; }
 }
 
+.ystats-settings-dialog > div { inline-size: min(40rem, calc(100vw - 2rem)); max-inline-size: none; }
+
 .ystats-settings {
   display: grid;
-  gap: 1rem;
+  gap: 1.25rem;
+  max-block-size: 70vh;
+  overflow-y: auto;
 
-  & textarea { font-family: ui-monospace, monospace; font-size: .85rem; }
+  & fieldset { display: grid; gap: 1rem; margin: 0; padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: .75rem; min-inline-size: 0; }
+  & legend { padding-inline: .5rem; font-weight: 600; }
+  & fieldset > .ystats-note { margin: 0; }
+  & ul.ystats-note { margin: 0; padding-inline-start: 1.25rem; list-style: disc; }
+  & .field { gap: .4rem; }
+  & .field .ystats-note { margin: 0; }
+  & .field .btn { align-self: flex-start; inline-size: auto; }
+  /* Feste Höhe statt automatischem Mitwachsen (Basecoat: field-sizing: content); die Bot-Liste ist lang. */
+  & textarea { font-family: ui-monospace, monospace; font-size: .85rem; field-sizing: fixed; overflow: auto; resize: vertical; }
+  & #s-bots { block-size: 8rem; }
+  & #s-hosts, #s-ips { block-size: 4.5rem; }
 }
+
+.ystats-settings-actions { display: flex; justify-content: flex-end; }
+
+/* Popup "Alle Referrer-Websites": scrollbare Tabelle mit fester Kopfzeile. */
+.ystats-ref {
+  display: grid;
+  gap: .75rem;
+
+  & .ystats-note { margin: 0; }
+}
+
+.ystats-ref-list {
+  max-block-size: 55vh;
+  overflow: auto;
+
+  & thead th { position: sticky; inset-block-start: 0; background: var(--card, var(--background)); z-index: 1; }
+  & td .btn { block-size: auto; padding: 0; text-align: start; overflow-wrap: anywhere; }
+}
+
+.ystats-num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .alert {
   padding: .75rem 1rem;

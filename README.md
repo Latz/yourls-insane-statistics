@@ -9,10 +9,10 @@ The interface is available in German and English. The language follows the brows
 | Area | What you get |
 |---|---|
 | **Key figures** | Short links, clicks, estimated unique clicks, share of links without clicks, bot share. Each with the trend against the previous period |
-| **Time** | Clicks per day or week (human and bot stacked), year calendar, weekday × hour heatmap, click decay (share of clicks in the first hour / day / week after creation, half-life), time to first click |
-| **Origin** | World map, countries, referrer groups, top referrer websites, Fediverse reach (instances, software), UTM parameters |
-| **Links** | Top links in the period and overall, trending links (last 24 h ≥ 3× the 7-day average), click concentration (Pareto curve), dormant links, evergreens |
-| **Audience** | Device type, operating system, browser, device × hour, referrer × device |
+| **Time** | Clicks per day or week (human and bot stacked), year calendar, weekday × hour heatmap, click decay (share of clicks in the first hour / day / week after creation, half-life), time to first click, peak days, clicks by link age |
+| **Origin** | World map, countries, referrer groups, top referrer websites, Fediverse reach (instances, software) |
+| **Links** | Top links in the period and overall, trending links (last 24 h ≥ 3× the 7-day average), click concentration (Pareto curve), dormant links, evergreens, biggest winners and losers against the previous period |
+| **Audience** | Device type, operating system, browser, device × hour, referrer × device, new vs. returning visitors, bot families (AI crawlers, search engines, link previews, …) |
 | **Health** | Link health table (HTTP status), see [Link health](#link-health) |
 
 ## Requirements
@@ -47,7 +47,7 @@ Click a bar, a country on the map, a bar in the time series or a day in the year
 
 - On link bars, **Ctrl/Cmd/Shift + click** opens the YOURLS info page instead; on referrer websites it opens the website.
 - Filters live in the URL, so a view can be bookmarked, shared with other admins and reached with the back button.
-- The year calendar and the lifetime cards (see above) only react to link, domain, UTM and traffic filters, not to country, referrer, device, OS or browser.
+- The year calendar and the lifetime cards (see above) only react to link, domain and traffic filters, not to country, referrer, device, OS or browser.
 
 ### Layout, theme and language
 
@@ -66,6 +66,7 @@ The **Settings** dialog stores two lists as YOURLS options:
 |---|---|---|
 | `stats_bot_patterns` | One substring per line; a click counts as bot if its user agent contains one of them (case-insensitive). An empty user agent always counts as bot | Built-in list: crawlers, link previews of Mastodon, Bluesky, WhatsApp, Slack, Telegram, Discord and others, plus `curl`, `wget`, `python-requests` … |
 | `stats_own_hosts` | Your own domains, for the referrer group *Own domains* | The host of your YOURLS site |
+| `stats_exclude_ips` | IP addresses (exact, one per entry) whose clicks are left out of every analysis | none |
 
 Once you save the bot list, it replaces the built-in list. Entries added to the built-in list in later plugin versions then have to be added by hand.
 
@@ -75,7 +76,6 @@ Once you save the bot list, it replaces the built-in list. Entries added to the 
 - **Referrer groups:** *Direct / Dark Social* (YOURLS stores `direct` when the browser sends no referrer, typical for apps, messengers and mail), *Search engines*, *Fediverse/Mastodon*, *Bluesky*, *Social Media*, *Own domains*, *Other websites*.
 - **Fediverse reach:** when a short link is shared, every instance that displays the post fetches a preview once. The user agent names the instance (`Mastodon/4.3.0 (http.rb/5.2.0; +https://chaos.social/)`), so distinct instances per link show how far it spread, even if few people click. These fetches are bots by definition, so this section ignores the traffic filter.
 - **Device, OS, browser:** simple substring heuristics on the user agent. Good for the big browsers, no replacement for a full user-agent parser.
-- **UTM parameters:** read from the **target URL** of each short link (`?utm_source=…`), not from the visit. They only show up if your target URLs contain them.
 - **Small samples:** cells and bars with fewer than 5 clicks in the cross-tabs are greyed out so noise does not look like a pattern.
 - **Time zone:** the log stores UTC. Days and hours are shown in local time using `YOURLS_HOURS_OFFSET`.
 
@@ -112,10 +112,9 @@ Endpoint: `https://sho.rt/yourls-api.php` (GET or POST)
 | `country` | – | ISO code (`DE`) or `unknown` |
 | `device` | – | `desktop`, `mobile`, `tablet`, `unknown` |
 | `os`, `browser` | – | Name as returned by the API (`iOS`, `Firefox` …) or `unknown` |
-| `utm_source`, `utm_medium`, `utm_campaign` | – | Value, or `(none)` for links without it |
 | `sections` | all except `calendar` | Comma-separated list of sections to include, or `all` |
 
-Sections: `kpis`, `series`, `heatmap`, `decay`, `top_links`, `top_links_all`, `trending`, `domains`, `utm`, `referrer_groups`, `referrer_sites`, `countries`, `devices`, `os`, `browsers`, `fediverse`, `concentration`, `device_hour`, `referrer_device`, `lifecycle`, `calendar`. Ask only for what you need: the lifecycle and calendar sections require an extra query over the whole log, and `calendar` (one entry per day with clicks) is large, so it is only included on request.
+Sections: `kpis`, `series`, `heatmap`, `decay`, `top_links`, `top_links_all`, `trending`, `domains`, `referrer_groups`, `referrer_sites`, `countries`, `devices`, `os`, `browsers`, `fediverse`, `concentration`, `device_hour`, `referrer_device`, `visitors`, `movers`, `link_age`, `peak_days`, `bot_families`, `lifecycle`, `calendar`. Ask only for what you need: the lifecycle and calendar sections require an extra query over the whole log, and `calendar` (one entry per day with clicks) is large, so it is only included on request.
 
 The response is language-neutral: categories are fixed codes (`social`, `mobile`, `le_1h` …), unknown countries are `null`, times are ISO 8601 in UTC. Days and hours are in local time (`YOURLS_HOURS_OFFSET`, given in `meta.timezone_offset_hours`). Invalid parameters answer HTTP 400 with a message instead of silently falling back.
 
@@ -204,7 +203,7 @@ Structure:
 
 ```
 plugin.php               hooks, reading filters, loading data, saving settings
-includes/Classifier.php  bot, referrer, UTM, user-agent and Fediverse classification (pure functions)
+includes/Classifier.php  bot, referrer, user-agent and Fediverse classification (pure functions)
 includes/Metrics.php     all key figures and aggregations (pure functions)
 includes/View.php        HTML output and chart data (JSON)
 includes/Api.php         API action "analytics" (parameters in, language-neutral JSON out)

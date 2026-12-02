@@ -6,6 +6,7 @@
  */
 
 const THEME_KEY = 'ystats-theme';
+const FILTER_KEY = 'ystats-filter';
 const data = JSON.parse(document.getElementById('ystats-data').textContent);
 // Sprache/Zahlenformat bestimmt der Server (Accept-Language des Browsers), siehe StatsI18n.
 const { locale, pctSuffix, s: T, lang } = data.i18n;
@@ -77,7 +78,7 @@ const base = (p) => ({
   backgroundColor: 'transparent',
   textStyle: { fontFamily: 'inherit', color: p.mutedFg },
   tooltip: { confine: true },
-  animationDuration: 400,
+  animationDuration: 800,
 });
 
 /**
@@ -93,6 +94,229 @@ const axisStyle = (p) => ({
   axisLabel: { color: p.mutedFg },
 });
 
+/** Verteilungen mit wenigen Kategorien, die zusammen das Ganze ergeben: Ring statt Balken. */
+const DONUTS = new Set(['device', 'fedi_software']);
+
+const MODE_KEY = 'ystats-mode';
+
+/** Länge der Linie vom Segment zur Beschriftung (px). */
+const PIE_LINE = 18;
+
+/**
+ * Wählbare Darstellungen je Verteilung; die erste ist der Standard. Fehlt ein Eintrag, gilt Balken ↔ Torte
+ * (bei DONUTS Torte zuerst) – aber nur für Verteilungen mit Prozentangaben.
+ *
+ * @type {Record<string, string[]>}
+ */
+const MODES = {
+  first_click: ['column', 'bar', 'pie'],
+  link_age: ['column', 'bar', 'pie'],
+  movers: ['diverge', 'bar'],
+  evergreen: ['heatmap', 'bar'],
+  dormant: ['scatter', 'bar'],
+  peaks: ['bar', 'timeline', 'pie'],
+  visitors: ['stack', 'pie', 'bar'],
+};
+
+/**
+ * Darstellungen einer Verteilung.
+ *
+ * @param {string} key Schlüssel in data.dist.
+ * @returns {string[]|null} null = keine Auswahl (keine Prozentangaben).
+ */
+const modesOf = (key) => MODES[key] ?? (data.distMeta?.[key]?.share === false ? null : (DONUTS.has(key) ? ['pie', 'bar'] : ['bar', 'pie']));
+
+/**
+ * Vom Nutzer gewählte Darstellung je Karte (Schlüssel → Modus).
+ *
+ * @returns {Record<string, string>}
+ */
+const savedModes = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(MODE_KEY) ?? '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * Aktuelle Darstellung einer Verteilung: gespeicherte Wahl, sonst Standard.
+ *
+ * @param {string} key Schlüssel in data.dist.
+ * @returns {string}
+ */
+const modeOf = (key) => {
+  const list = modesOf(key);
+  const saved = savedModes()[key];
+  return list?.includes(saved) ? saved : (list?.[0] ?? 'bar');
+};
+
+/**
+ * Darstellung am Container setzen (Marker für die CSS-Höhe; Tortenhöhe je nach Zahl der Segmente).
+ *
+ * @param {HTMLElement} el   Container .ystats-chart.
+ * @param {string}      key  Schlüssel in data.dist.
+ * @param {string}      mode Darstellung.
+ * @returns {void}
+ */
+const setMode = (el, key, mode) => {
+  el.dataset.mode = mode;
+  // Mehr Segmente → mehr Beschriftungen → höhere Karte (20 rem bis 26 rem).
+  el.style.setProperty('--pie-h', `${20 + Math.min(6, Math.max(0, (data.dist[key].length - 6) * 0.5))}rem`);
+};
+
+/** Vorzeichen-Format für Veränderungen ("+12", "−3"). */
+const fmtSigned = new Intl.NumberFormat(locale, { signDisplay: 'exceptZero' });
+
+/**
+ * Farben für Zunahme/Abnahme.
+ *
+ * @param {ReturnType<typeof palette>} p Farben.
+ * @returns {{good: string, bad: string}}
+ */
+const trendColors = (p) => ({ good: p.dark ? '#4ade80' : '#15803d', bad: p.dark ? '#f87171' : '#b91c1c' });
+
+/**
+ * Alternative Darstellungen für Verteilungen (neben Balken und Torte in builders.dist).
+ * Jede Funktion erhält { p, key, items, total, tooltip, labelWidth } und liefert eine ECharts-Option.
+ *
+ * @type {Record<string, (ctx: {p: ReturnType<typeof palette>, key: string, items: object[], total: number, tooltip: object, labelWidth: number}) => object>}
+ */
+const ALT_VIEWS = {
+  // Senkrechte Säulen: geordnete Klassen (Zeit bis zum ersten Klick, Link-Alter) als Verteilung lesbar.
+  column: ({ p, key, items, total, tooltip }) => ({
+    ...base(p),
+    tooltip,
+    grid: { left: 8, right: 8, top: 24, bottom: 8, containLabel: true },
+    xAxis: { type: 'category', data: items.map(({ name }) => name), ...axisStyle(p), splitLine: { show: false }, axisLabel: { color: p.fg, interval: 0, width: 80, overflow: 'truncate' } },
+    yAxis: { type: 'value', minInterval: 1, ...axisStyle(p) },
+    series: [{
+      type: 'bar', data: items, barMaxWidth: 44, itemStyle: { color: p.chart[1], borderRadius: [4, 4, 0, 0] },
+      label: { show: true, position: 'top', color: p.mutedFg, formatter: ({ value }) => (data.distMeta?.[key]?.share === false ? fmt.format(value) : pct((value / total) * 100)) },
+    }],
+  }),
+
+  // Ein gestapelter 100-%-Balken für wenige Teile (neu/wiederkehrend).
+  stack: ({ p, items, total, tooltip }) => ({
+    ...base(p),
+    tooltip,
+    legend: { bottom: 0, itemGap: 28, textStyle: { color: p.fg } },
+    grid: { left: 8, right: 8, top: 8, bottom: 44 },
+    xAxis: { type: 'value', show: false, min: 0, max: total },
+    yAxis: { type: 'category', data: [''], show: false },
+    series: items.map((item, i) => ({
+      name: item.name, type: 'bar', stack: 'all', barWidth: 48, data: [item],
+      itemStyle: { color: p.chart[i * 2], borderRadius: i === 0 ? [4, 0, 0, 4] : (i === items.length - 1 ? [0, 4, 4, 0] : 0) },
+      label: { show: true, color: i === 0 ? '#0f172a' : '#fff', fontWeight: 600, formatter: () => pct((item.value / total) * 100) },
+    })),
+  }),
+
+  // Abweichungs-Balken: Zunahme nach rechts (grün), Abnahme nach links (rot), Nulllinie in der Mitte.
+  diverge: ({ p, items, tooltip, labelWidth }) => {
+    const { good, bad } = trendColors(p);
+    const max = Math.max(1, ...items.map(({ value }) => Math.abs(value)));
+    return {
+      ...base(p),
+      tooltip,
+      grid: { left: labelWidth + 16, right: 24, top: 4, bottom: 4 },
+      xAxis: { type: 'value', show: false, min: -max * 1.35, max: max * 1.35 },
+      yAxis: {
+        type: 'category', inverse: true, data: items.map(({ name }) => name),
+        ...axisStyle(p), axisLine: { show: false },
+        axisLabel: { color: p.fg, width: labelWidth, overflow: 'truncate' },
+      },
+      series: [{
+        type: 'bar', barMaxWidth: 20, cursor: 'pointer',
+        data: items.map((item) => ({
+          ...item,
+          itemStyle: { color: item.value >= 0 ? good : bad, borderRadius: item.value >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4] },
+          label: { position: item.value >= 0 ? 'right' : 'left' },
+        })),
+        label: { show: true, color: p.mutedFg, formatter: ({ value }) => fmtSigned.format(value) },
+        markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: p.border }, data: [{ xAxis: 0 }] },
+      }],
+    };
+  },
+
+  // Heatmap Link × Monat (Evergreens): gleichmäßig oder in Wellen?
+  heatmap: ({ p, key, items, labelWidth }) => {
+    const months = data.distMeta[key].months;
+    const cells = items.flatMap((item, row) => item.series.map((n, col) => [col, row, n]));
+    const max = Math.max(1, ...cells.map(([, , n]) => n));
+    return {
+      ...base(p),
+      tooltip: {
+        ...base(p).tooltip,
+        formatter: ({ value: [col, row, n] }) => `<strong>${encodeHTML(items[row].name)}</strong><br>${months[col]}: ${fmt.format(n)} ${T.clicks}`,
+      },
+      grid: { left: labelWidth + 16, right: 8, top: 8, bottom: 72 },
+      xAxis: { type: 'category', data: months, ...axisStyle(p), splitArea: { show: false }, axisLabel: { color: p.mutedFg, interval: 0, fontSize: 11, formatter: (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(locale, { month: 'short', timeZone: 'UTC' }) } },
+      yAxis: {
+        type: 'category', inverse: true, data: items.map(({ name }) => name), ...axisStyle(p),
+        axisLabel: { color: p.fg, width: labelWidth, overflow: 'truncate' },
+      },
+      visualMap: {
+        min: 0, max, calculable: false, orient: 'horizontal', left: 'center', bottom: 0,
+        itemHeight: 160, itemWidth: 12,
+        text: [`${fmt.format(max)} ${T.clicks}`, `0 ${T.clicks}`], textGap: 10,
+        textStyle: { color: p.mutedFg },
+        inRange: { color: [p.muted, p.chart[0], p.chart[2], p.chart[4]] },
+      },
+      series: [{
+        type: 'heatmap', data: cells,
+        itemStyle: { borderColor: p.dark ? 'rgba(0,0,0,.35)' : '#fff', borderWidth: 2, borderRadius: 3 },
+        emphasis: { itemStyle: { borderColor: p.fg } },
+      }],
+    };
+  },
+
+  // Streudiagramm (Ruhende Links): letzter Klick (x) gegen Klicks gesamt (y, logarithmisch).
+  scatter: ({ p, items, tooltip }) => ({
+    ...base(p),
+    tooltip,
+    grid: { left: 8, right: 24, top: 16, bottom: 8, containLabel: true },
+    xAxis: { type: 'time', ...axisStyle(p), splitLine: { show: false } },
+    yAxis: { type: 'log', min: 1, ...axisStyle(p) },
+    series: [{
+      type: 'scatter', symbolSize: 12, cursor: 'pointer', itemStyle: { color: p.chart[1], opacity: 0.8 },
+      data: items.map((item) => ({ ...item, value: [item.ts * 1000, item.value] })),
+    }],
+  }),
+
+  // Zeitverlauf mit markierten Spitzen (Klickstärkste Tage): Gesamtklicks der Zeitreihe, Spitzen als Marker.
+  timeline: ({ p, items }) => {
+    const { labels, human, bot, unit: bucket } = data.series;
+    const totals = labels.map((_, i) => human[i] + bot[i]);
+    // Bei Wochenbalken gehört der Tag zur Woche, die am Montag beginnt.
+    const bucketOf = (date) => {
+      if (bucket !== 'week') return date;
+      const d = new Date(`${date}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+      return d.toISOString().slice(0, 10);
+    };
+    const marks = items.map(({ name }) => {
+      const i = labels.indexOf(bucketOf(name));
+      return i < 0 ? null : { name, coord: [labels[i], totals[i]], value: totals[i] };
+    }).filter(Boolean);
+    return {
+      ...base(p),
+      tooltip: {
+        ...base(p).tooltip, trigger: 'axis',
+        formatter: ([a]) => `<strong>${encodeHTML(a.axisValueLabel)}</strong><br>${fmt.format(a.value)} ${T.clicks}`,
+      },
+      grid: { left: 8, right: 16, top: 32, bottom: 8, containLabel: true },
+      xAxis: { type: 'category', data: labels, ...axisStyle(p), splitLine: { show: false } },
+      yAxis: { type: 'value', minInterval: 1, ...axisStyle(p) },
+      series: [{
+        type: 'line', data: totals, showSymbol: false, lineStyle: { width: 1.5, color: p.chart[1] },
+        areaStyle: { opacity: 0.2, color: p.chart[1] }, itemStyle: { color: p.chart[1] },
+        markPoint: { symbol: 'pin', symbolSize: 44, itemStyle: { color: p.chart[3] }, label: { color: '#fff', formatter: ({ value }) => fmt.format(value) }, data: marks },
+      }],
+    };
+  },
+};
+
 /** Optionen je Diagrammtyp. */
 const builders = {
   /**
@@ -104,10 +328,17 @@ const builders = {
   series: (p) => {
     const { labels, human, bot } = data.series;
     const zoom = labels.length > 60;
+    // Lange Zeiträume: gestapelte Flächen statt hunderter schmaler Balken.
+    const area = zoom;
+    const line = (name, values, color) => ({
+      name, type: 'line', stack: 'clicks', data: values, areaStyle: { opacity: 0.55 }, lineStyle: { width: 1.5 },
+      // Unsichtbare Punkte bleiben klickbar (Drill-down auf den Tag) und erscheinen beim Überfahren.
+      showSymbol: true, symbol: 'circle', symbolSize: 8, itemStyle: { color, opacity: 0 }, emphasis: { itemStyle: { opacity: 1 } },
+    });
     return {
       ...base(p),
       tooltip: {
-        ...base(p).tooltip, trigger: 'axis', axisPointer: { type: 'shadow' },
+        ...base(p).tooltip, trigger: 'axis', axisPointer: { type: area ? 'line' : 'shadow' },
         formatter: (items) => [
           `<strong>${encodeHTML(items[0].axisValueLabel)}</strong>`,
           ...items.map(({ marker, seriesName, value }) => `${marker}${encodeHTML(seriesName)}: ${fmt.format(value)}`),
@@ -119,10 +350,12 @@ const builders = {
       xAxis: { type: 'category', data: labels, ...axisStyle(p), splitLine: { show: false } },
       yAxis: { type: 'value', minInterval: 1, ...axisStyle(p) },
       dataZoom: zoom ? [{ type: 'inside' }, { type: 'slider', height: 20, bottom: 8 }] : [],
-      series: [
-        { name: 'Human', type: 'bar', stack: 'clicks', data: human, itemStyle: { color: p.chart[1] } },
-        { name: 'Bot', type: 'bar', stack: 'clicks', data: bot, itemStyle: { color: p.bot, borderRadius: [3, 3, 0, 0] } },
-      ],
+      series: area
+        ? [line('Human', human, p.chart[1]), line('Bot', bot, p.bot)]
+        : [
+          { name: 'Human', type: 'bar', stack: 'clicks', data: human, itemStyle: { color: p.chart[1] } },
+          { name: 'Bot', type: 'bar', stack: 'clicks', data: bot, itemStyle: { color: p.bot, borderRadius: [3, 3, 0, 0] } },
+        ],
     };
   },
 
@@ -380,7 +613,7 @@ const builders = {
   }),
 
   /**
-   * Horizontale Balken für eine Verteilung (Referrer, Länder, Top-Links …).
+   * Verteilung (Referrer, Länder, Top-Links …): horizontale Balken, bei DONUTS ein Ring.
    *
    * @param {ReturnType<typeof palette>} p   Farben.
    * @param {string}                     key Schlüssel in data.dist.
@@ -391,40 +624,104 @@ const builders = {
     const total = items.reduce((sum, { value }) => sum + value, 0) || 1;
     const isLinks = items.some((item) => item.href);
     // Einheit/Anteil je Diagramm (Fediverse zählt Instanzen bzw. Links; Anteile ergäben dort keinen Sinn).
-    const { unit = T.clicks, share = true } = data.distMeta?.[key] ?? {};
+    const { unit = T.clicks, share = true, signed = false } = data.distMeta?.[key] ?? {};
     const valueText = (v) => (share ? `${fmt.format(v)} · ${pct((v / total) * 100)}` : fmt.format(v));
     // Platz für die längste Beschriftung (max. 160 px); containLabel kürzt sonst am linken Rand.
     // Titel dürfen breiter sein als Kategorien wie Länder oder Browser.
     const labelWidth = Math.min(isLinks ? 220 : 160, Math.max(...items.map(({ name }) => name.length)) * 7 + 8);
+    const mode = modeOf(key);
+    // Veränderungen (Gewinner/Verlierer) als Balken: Länge = Betrag, Farbe = Richtung, Beschriftung mit Vorzeichen.
+    const { good, bad } = trendColors(p);
+    const rows = signed
+      ? items.map((item) => ({ ...item, delta: item.value, value: Math.abs(item.value), itemStyle: { color: item.value >= 0 ? good : bad, borderRadius: [0, 4, 4, 0] } })).sort((a, b) => b.value - a.value)
+      : items;
+    const donut = mode === 'pie';
+    // Torten-Beschriftung: Der freie Platz hängt vom Winkel ab – oben/unten (Linienende nahe der Mitte) ist er größer
+    // als seitlich. Je Beschriftung: passt "Name Prozentwert" (gemessen in der Kartenschrift, 12 px) in den Platz, steht der
+    // Prozentwert hinter dem Namen, sonst darunter; zu lange Namen werden gekürzt (Tooltip zeigt sie ganz).
+    const box = document.querySelector(`.ystats-chart[data-chart="dist:${key}"]`);
+    const half = (box?.clientWidth ?? 0) / 2;
+    const measure = document.createElement('canvas').getContext('2d');
+    measure.font = `12px ${box ? getComputedStyle(box).fontFamily : 'sans-serif'}`;
+    const textWidth = (text) => measure.measureText(text).width;
+    // Ring so groß wie möglich: Höhe minus Beschriftung oben/unten, Breite minus Beschriftung seitlich
+    // (kurze Namen → großer Ring, lange Namen werden ohnehin auf 84 px umgebrochen).
+    const labelW = Math.max(textWidth(pct(100)), Math.min(84, Math.max(...items.map(({ name }) => textWidth(name)))));
+    const ring = Math.max(48, Math.min((box?.clientHeight ?? 0) / 2 - 34, half - labelW - PIE_LINE - 8));
+    let cum = 0;
+    const rooms = items.map(({ value }) => {
+      const mid = (cum + value / total / 2) * 2 * Math.PI; // Mitte des Segments, im Uhrzeigersinn ab 12 Uhr
+      cum += value / total;
+      return half - Math.abs(Math.sin(mid)) * (ring + PIE_LINE * 2 / 3) - PIE_LINE / 3 - 4;
+    });
+    /**
+     * Text auf die Breite kürzen und "…" anhängen.
+     *
+     * @param {string} text Text.
+     * @param {number} room Verfügbare Breite in px.
+     * @returns {string}
+     */
+    const clip = (text, room) => {
+      if (textWidth(text) <= room) return text;
+      let out = text;
+      while (out.length > 1 && textWidth(`${out}…`) > room) out = out.slice(0, -1);
+      return `${out.trimEnd()}…`;
+    };
+    const tooltip = {
+      ...base(p).tooltip,
+      formatter: ({ data: d }) => [
+        // Länder: ISO-Code hinter dem Namen, sofern er nicht ohnehin der Name ist.
+        `<strong>${encodeHTML(d.name)}</strong>${d.code && d.code !== d.name ? ` (${encodeHTML(d.code)})` : ''}`,
+        d.url ? encodeHTML(d.url) : '',
+        d.short ? `${T.short}: ${encodeHTML(d.short)}` : '',
+        d.extra ? encodeHTML(d.extra) : '',
+        d.period ? `<span style="opacity:.7">${T.drillDay}</span>` : '',
+        d.f ? `<span style="opacity:.7">${d.href ? (d.hrefKind === 'site' ? T.drillSite : T.drillLink) : T.drill}</span>` : '',
+        Array.isArray(d.value) ? `${fmt.format(d.value[1])} ${unit}`
+          : signed ? `${fmtSigned.format(d.delta ?? d.value)} ${unit}`
+            : share ? `${fmt.format(d.value)} ${unit} · ${pct((d.value / total) * 100)}` : `${fmt.format(d.value)} ${unit}`,
+      ].filter(Boolean).join('<br>'),
+    };
+    const alt = ALT_VIEWS[mode];
+    if (alt) return alt({ p, key, items, total, tooltip, labelWidth });
     return {
       ...base(p),
-      tooltip: {
-        ...base(p).tooltip,
-        formatter: ({ data: d }) => [
-          // Länder: ISO-Code hinter dem Namen, sofern er nicht ohnehin der Name ist.
-          `<strong>${encodeHTML(d.name)}</strong>${d.code && d.code !== d.name ? ` (${encodeHTML(d.code)})` : ''}`,
-          d.url ? encodeHTML(d.url) : '',
-          d.short ? `${T.short}: ${encodeHTML(d.short)}` : '',
-          d.extra ? encodeHTML(d.extra) : '',
-          d.f ? `<span style="opacity:.7">${d.href ? (d.hrefKind === 'site' ? T.drillSite : T.drillLink) : T.drill}</span>` : '',
-          share ? `${fmt.format(d.value)} ${unit} · ${pct((d.value / total) * 100)}` : `${fmt.format(d.value)} ${unit}`,
-        ].filter(Boolean).join('<br>'),
-      },
+      tooltip,
+      ...(donut ? {
+        color: p.chart,
+        series: [{
+          type: 'pie', radius: [Math.round(ring * 0.6), Math.round(ring)], center: ['50%', '50%'], data: items, cursor: items.some((item) => item.f) ? 'pointer' : 'default',
+          itemStyle: { borderColor: p.dark ? p.muted : '#fff', borderWidth: 2, borderRadius: 4 },
+          // Beschriftung außen am Stück, per Linie verbunden; sich überlappende Beschriftungen entfallen (Tooltip bleibt).
+          label: {
+            show: true, position: 'outside', color: p.fg, lineHeight: 15,
+            formatter: ({ dataIndex, name, percent }) => {
+              const room = rooms[dataIndex];
+              const one = `${name} ${pct(percent)}`;
+              return textWidth(one) <= room ? one : `${clip(name, room)}\n${pct(percent)}`;
+            },
+          },
+          labelLine: { show: true, length: PIE_LINE * 2 / 3, length2: PIE_LINE / 3, lineStyle: { color: p.mutedFg } },
+          labelLayout: { hideOverlap: true },
+          emphasis: { scaleSize: 4 },
+        }],
+      } : {
       grid: { left: labelWidth + 16, right: 96, top: 4, bottom: 4 },
       xAxis: { type: 'value', show: false },
       yAxis: {
-        type: 'category', inverse: true, data: items.map(({ name }) => name),
+        type: 'category', inverse: true, data: rows.map(({ name }) => name),
         ...axisStyle(p), axisLine: { show: false },
         axisLabel: { color: p.fg, width: labelWidth, overflow: 'truncate' },
       },
       series: [{
-        type: 'bar', data: items, barMaxWidth: 20, cursor: items.some((item) => item.f || item.href) ? 'pointer' : 'default',
+        type: 'bar', data: rows, barMaxWidth: 20, cursor: items.some((item) => item.f || item.href || item.period) ? 'pointer' : 'default',
         itemStyle: { color: p.chart[1], borderRadius: [0, 4, 4, 0] },
         label: {
           show: true, position: 'right', color: p.mutedFg,
-          formatter: ({ value }) => valueText(value),
+          formatter: ({ value, data: d }) => (signed ? fmtSigned.format(d.delta) : valueText(value)),
         },
       }],
+      }),
     };
   },
 };
@@ -439,7 +736,12 @@ const builders = {
  * @listens ResizeObserver
  */
 const resizer = new ResizeObserver((entries) => {
-  for (const { target } of entries) charts.get(target)?.resize();
+  for (const { target } of entries) {
+    const chart = charts.get(target);
+    chart?.resize();
+    // Torten-Beschriftung hängt von der Breite ab (Prozentwert hinter/unter dem Namen): neu aufbauen.
+    if (chart && target.dataset.mode === 'pie') chart.setOption(builders.dist(palette(), target.dataset.chart.slice('dist:'.length)));
+  }
 });
 
 // ── Drill-down: Klick im Diagramm setzt einen Filter und lädt die Seite neu ───────────────
@@ -474,6 +776,7 @@ const drillPeriod = (start, end = start) => drill({ range: 'custom', start, end 
 const clickHandlers = {
   // Balken: Filter setzen; Strg/Cmd/Shift+Klick öffnet bei Links die YOURLS-Infoseite (bzw. die Instanz im Fediverse).
   dist: ({ data: d, event }) => {
+    if (d?.period) return drillPeriod(d.period);
     const native = event?.event;
     const wantsInfo = native?.ctrlKey || native?.metaKey || native?.shiftKey;
     if (d?.f && !(wantsInfo && d.href)) drill({ [d.f[0]]: d.f[1] });
@@ -490,14 +793,31 @@ const clickHandlers = {
   },
 };
 
+/** Diagramme, die schon einmal im Viewport waren (Einblend-Animation lief bereits). */
+const revealed = new WeakSet();
+
 /**
- * Zeichnet ein Diagramm (neu) im aktuellen Theme.
+ * Zeichnet ein Diagramm erst, wenn es in den Viewport kommt; so läuft die Einblend-Animation sichtbar.
+ * @listens IntersectionObserver
+ */
+const revealer = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting) continue;
+    revealer.unobserve(target);
+    revealed.add(target);
+    renderChart(target);
+  }
+}, { threshold: 0.15 });
+
+/**
+ * Zeichnet ein Diagramm (neu) im aktuellen Theme. Beim ersten Mal erst beim Sichtbarwerden.
  *
  * @param {HTMLElement}                el Container .ystats-chart[data-chart].
  * @param {ReturnType<typeof palette>} p  Farben (einmal pro Durchlauf ermittelt).
  * @returns {void}
  */
 const renderChart = (el, p = palette()) => {
+  if (!revealed.has(el)) return revealer.observe(el);
   charts.get(el)?.dispose();
   if (el.dataset.chart === 'map' && !world) {
     el.replaceWith(Object.assign(document.createElement('p'), { className: 'ystats-empty', textContent: T.mapError }));
@@ -541,6 +861,15 @@ const syncToggle = (button) => {
   button.setAttribute('aria-label', dark ? T.light : T.dark);
   button.title = button.getAttribute('aria-label');
 };
+
+// Angewendete Filter merken (Zeitraum, Traffic, Domain; Von/Bis nur bei eigenem Zeitraum); ein inline-Skript im Seitenkopf
+// stellt sie wieder her, wenn die Seite ohne Filterparameter geöffnet wird. Link-Auswahl und Drill-down-Filter bleiben flüchtig.
+{
+  const form = document.querySelector('.ystats-filter');
+  const names = ['range', 'bots', 'domain', ...(form?.elements.range?.value === 'custom' ? ['start', 'end'] : [])];
+  const filters = Object.fromEntries(names.map((name) => [name, form?.elements[name]?.value ?? '']).filter(([, value]) => value !== ''));
+  localStorage.setItem(FILTER_KEY, JSON.stringify(filters));
+}
 
 const langSelect = document.getElementById('ystats-lang');
 
@@ -608,7 +937,7 @@ const savedOrder = () => {
 };
 
 /**
- * Aktuelle Reihenfolge speichern. IDs gerade nicht angezeigter Karten (z. B. UTM ohne Daten) bleiben erhalten.
+ * Aktuelle Reihenfolge speichern. IDs gerade nicht angezeigter Karten (z. B. ein Diagramm ohne Daten) bleiben erhalten.
  *
  * @returns {void}
  */
@@ -707,12 +1036,22 @@ grid.addEventListener('keydown', (event) => {
 });
 
 /**
+ * Bot-Muster auf die Standardliste zurücksetzen (nur im Textfeld; gespeichert wird erst mit "Speichern").
+ * @listens click
+ */
+document.getElementById('ystats-reset-bots')?.addEventListener('click', ({ currentTarget }) => {
+  document.getElementById('s-bots').value = currentTarget.dataset.default;
+});
+
+/**
  * Anordnung zurücksetzen (Einstellungsdialog).
  * @listens click
  */
 document.getElementById('ystats-reset-order')?.addEventListener('click', () => {
+  localStorage.removeItem(FILTER_KEY);
   localStorage.removeItem(ORDER_KEY);
   localStorage.removeItem(HIDDEN_KEY);
+  localStorage.removeItem(MODE_KEY);
   location.reload();
 });
 
@@ -805,6 +1144,137 @@ const buildMenu = () => {
   for (const card of cardList()) card.hidden = hidden.has(card.dataset.card);
 }
 syncVisibility();
+
+// ── Darstellung wählen ────────────────────────────────────────────────────────────────
+// Jede Verteilung mit mehreren Darstellungen bekommt einen Umschalter (Klick = nächste Darstellung); die Wahl wird im Browser gespeichert.
+const svg = (paths) => `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+const ICONS = {
+  bar: svg('<path d="M4 6h12M4 12h16M4 18h8"/>'),
+  pie: svg('<path d="M21 12A9 9 0 1 1 12 3v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>'),
+  column: svg('<path d="M6 20V12M12 20V5M18 20v-9"/>'),
+  stack: svg('<rect x="3" y="9" width="18" height="6" rx="1"/><path d="M12 9v6"/>'),
+  diverge: svg('<path d="M12 4v16M12 8H5M12 16h7"/>'),
+  heatmap: svg('<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>'),
+  scatter: svg('<circle cx="7" cy="16" r="1.5"/><circle cx="12" cy="9" r="1.5"/><circle cx="17" cy="14" r="1.5"/><circle cx="18" cy="6" r="1.5"/>'),
+  timeline: svg('<path d="M3 17l5-6 4 3 5-8 4 5"/>'),
+  spark: svg('<path d="M3 17l4-5 3 3 4-7 3 4 4-3"/>'),
+  list: svg('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
+  table: svg('<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 10h18M9 5v14"/>'),
+};
+
+/**
+ * Knopf und Beschriftung auf die nächste Darstellung einstellen (zeigt, wohin ein Klick umschaltet).
+ *
+ * @param {HTMLButtonElement} button Umschalter der Karte.
+ * @param {string}            next   Darstellung, zu der ein Klick wechselt.
+ * @returns {void}
+ */
+const syncViewButton = (button, next) => {
+  button.innerHTML = ICONS[next];
+  button.setAttribute('aria-label', T.view.replace('%s', T.modes[next]));
+  button.title = button.getAttribute('aria-label');
+};
+
+/**
+ * Umschalter-Knopf in den Kartenkopf setzen.
+ *
+ * @param {HTMLElement} card   Karte.
+ * @param {string}      next   Darstellung, zu der der erste Klick wechselt.
+ * @param {() => string} onClick Wechselt die Darstellung und liefert die danach folgende.
+ * @returns {void}
+ */
+const addViewButton = (card, next, onClick) => {
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn ystats-view' });
+  button.dataset.variant = 'ghost';
+  button.dataset.size = 'icon-sm';
+  syncViewButton(button, next);
+  /**
+   * Darstellung der Karte wechseln.
+   * @listens click
+   */
+  button.addEventListener('click', () => syncViewButton(button, onClick()));
+  card.querySelector('.ystats-card-actions').prepend(button);
+};
+
+for (const el of document.querySelectorAll('.ystats-chart[data-chart^="dist:"]')) {
+  const key = el.dataset.chart.slice('dist:'.length);
+  const list = modesOf(key);
+  if (!list || list.length < 2) continue;
+  setMode(el, key, modeOf(key));
+  const after = (mode) => list[(list.indexOf(mode) + 1) % list.length];
+  addViewButton(el.closest('[data-card]'), after(modeOf(key)), () => {
+    const mode = after(modeOf(key));
+    localStorage.setItem(MODE_KEY, JSON.stringify({ ...savedModes(), [key]: mode }));
+    setMode(el, key, mode);
+    renderChart(el);
+    return after(mode);
+  });
+}
+
+// Popup "Alle Referrer-Websites": Knopf an den Referrer-Karten, Suche, Klick auf eine Zeile filtert auf die Website.
+{
+  const dialog = document.getElementById('ystats-referrers');
+  const search = document.getElementById('ystats-ref-search');
+  if (dialog) {
+    for (const id of ['dist:ref_hosts', 'dist:referrers']) {
+      const card = document.querySelector(`[data-card="${id}"]`);
+      if (!card?.querySelector('.ystats-chart')) continue;
+      const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn ystats-view', innerHTML: ICONS.list });
+      button.dataset.variant = 'ghost';
+      button.dataset.size = 'icon-sm';
+      button.setAttribute('aria-label', T.refList);
+      button.title = T.refList;
+      /**
+       * Referrer-Liste öffnen und in die Suche springen.
+       * @listens click
+       */
+      button.addEventListener('click', () => {
+        dialog.showModal();
+        search.focus();
+      });
+      card.querySelector('.ystats-card-actions').prepend(button);
+    }
+
+    /**
+     * Liste nach Website oder Gruppe filtern.
+     * @listens input
+     */
+    search.addEventListener('input', () => {
+      const needle = search.value.trim().toLowerCase();
+      let shown = 0;
+      for (const row of dialog.querySelectorAll('tbody tr')) {
+        row.hidden = needle !== '' && !row.textContent.toLowerCase().includes(needle);
+        shown += row.hidden ? 0 : 1;
+      }
+      document.getElementById('ystats-ref-none').hidden = shown > 0;
+    });
+
+    /**
+     * Klick auf eine Website: Auswertung darauf filtern.
+     * @listens click
+     */
+    dialog.addEventListener('click', ({ target }) => {
+      const host = target.closest?.('button[data-host]')?.dataset.host;
+      if (host) drill({ refhost: host });
+    });
+  }
+}
+
+// Trending-Tabelle: Mini-Verlauf (7 Tage) ein-/ausblenden.
+{
+  const card = document.querySelector('[data-card="trending"]');
+  if (card?.querySelector('.ystats-spark')) {
+    const apply = (mode) => card.toggleAttribute('data-nospark', mode === 'table');
+    apply(savedModes().trending);
+    addViewButton(card, savedModes().trending === 'table' ? 'spark' : 'table', () => {
+      const mode = card.hasAttribute('data-nospark') ? 'spark' : 'table';
+      localStorage.setItem(MODE_KEY, JSON.stringify({ ...savedModes(), trending: mode }));
+      apply(mode);
+      return mode === 'table' ? 'spark' : 'table';
+    });
+  }
+}
+
 renderAll();
 
 /**

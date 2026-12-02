@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for StatsClassifier: bots, referrer groups, UTM, user agents and Fediverse previews.
+ * Tests for StatsClassifier: bots, referrer groups, user agents and Fediverse previews.
  */
 
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -57,12 +57,7 @@ final class ClassifierTest extends TestCase {
         $this->assertSame( $expected, StatsClassifier::referrer_group( $referrer, [ 'sho.rt' ] ) );
     }
 
-    public function test_utm_and_host(): void {
-        $this->assertSame(
-            [ 'utm_source' => 'mastodon', 'utm_medium' => 'social', 'utm_campaign' => '' ],
-            StatsClassifier::utm( 'https://a.de/?utm_source=Mastodon&utm_medium=social' )
-        );
-        $this->assertSame( '', StatsClassifier::utm( 'https://a.de/?utm_source[]=x' )['utm_source'] );
+    public function test_host(): void {
         $this->assertSame( 'example.org', StatsClassifier::host( 'https://WWW.Example.org/x' ) );
         $this->assertSame( '', StatsClassifier::host( 'kaputt' ) );
     }
@@ -117,5 +112,16 @@ final class ClassifierTest extends TestCase {
     #[DataProvider( 'fediverse_provider' )]
     public function test_fediverse( string $user_agent, ?array $expected ): void {
         $this->assertSame( $expected, StatsClassifier::fediverse( $user_agent ) );
+    }
+
+    public function test_bot_family(): void {
+        $this->assertSame( 'KI-Crawler', StatsClassifier::bot_family( 'Mozilla/5.0 (compatible; ClaudeBot/1.0)' ) );
+        $this->assertSame( 'KI-Crawler', StatsClassifier::bot_family( 'Applebot-Extended/0.1' ), 'before plain Applebot' );
+        $this->assertSame( 'Suchmaschinen-Crawler', StatsClassifier::bot_family( 'Mozilla/5.0 (compatible; bingbot/2.0)' ) );
+        $this->assertSame( 'Link-Vorschau', StatsClassifier::bot_family( 'WhatsApp/2.23' ) );
+        $this->assertSame( 'Fediverse', StatsClassifier::bot_family( 'Misskey/2024.5.0 (https://misskey.io)' ) );
+        $this->assertSame( 'Skripte/Tools', StatsClassifier::bot_family( 'python-requests/2.31' ) );
+        $this->assertSame( 'Unbekannt', StatsClassifier::bot_family( '  ' ) );
+        $this->assertSame( 'Sonstige Bots', StatsClassifier::bot_family( 'SomethingNew/1.0 bot' ) );
     }
 }

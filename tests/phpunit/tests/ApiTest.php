@@ -24,7 +24,7 @@ final class ApiTest extends TestCase {
     public function test_parse_translates_api_codes_to_page_filters(): void {
         $parsed = StatsApi::parse( [
             'range' => '7d', 'referrer_group' => 'search', 'device' => 'mobile', 'country' => 'unknown', 'os' => 'unknown',
-            'utm_source' => '(none)', 'link' => 'abc', 'referrer_site' => 'mastodon.social',
+            'link' => 'abc', 'referrer_site' => 'mastodon.social',
         ] );
         $this->assertIsArray( $parsed );
         [ $query, $sections ] = $parsed;
@@ -33,7 +33,6 @@ final class ApiTest extends TestCase {
         $this->assertSame( 'Mobil', $query['device'] );
         $this->assertSame( 'Unbekannt', $query['country'] );
         $this->assertSame( 'Unbekannt', $query['os'] );
-        $this->assertSame( '(keine)', $query['utm_source'] );
         $this->assertSame( 'abc', $query['keyword'] );
         $this->assertSame( 'mastodon.social', $query['refhost'] );
         $this->assertContains( 'kpis', $sections );

@@ -1,16 +1,19 @@
 <?php
 /**
- * Klassifizierung einzelner Werte: Bot-Erkennung, Referrer-Gruppen, UTM-Parameter, Ziel-Domain, User-Agent.
+ * Klassifizierung einzelner Werte: Bot-Erkennung, Referrer-Gruppen, Ziel-Domain, User-Agent.
  *
  * Reine Funktionen ohne YOURLS-Abhängigkeit, damit sie sich ohne Datenbank testen lassen (tests/phpunit/tests/ClassifierTest.php).
  */
 
 /**
- * Klassifizierung einzelner Werte (Bots, Referrer, UTM, User-Agents, Fediverse).
+ * Klassifizierung einzelner Werte (Bots, Referrer, User-Agents, Fediverse).
  */
 final class StatsClassifier {
 
-    /** Standardliste für Bots/Link-Previewer (Teilstrings, ohne Groß-/Kleinschreibung); im Admin änderbar. */
+
+    /**
+     * Standardliste für Bots/Link-Previewer (Teilstrings, ohne Groß-/Kleinschreibung); im Admin änderbar.
+     */
     public const DEFAULT_BOTS = [
         'bot', 'crawl', 'spider', 'slurp', 'facebookexternalhit', 'mastodon', 'pleroma', 'akkoma', 'misskey',
         'bluesky', 'cardyb', 'whatsapp', 'slack', 'telegram', 'discord', 'skypeuripreview', 'embedly', 'iframely',
@@ -28,7 +31,22 @@ final class StatsClassifier {
         'Takahe', 'snac', 'honk', 'Mastodon',
     ];
 
-    /** Referrer-Gruppen: Gruppe => Host-Teilstrings. Reihenfolge = Priorität. */
+    /**
+     * Bot-Familien: Familie => Teilstrings im User-Agent (klein geschrieben). Reihenfolge = Priorität
+     * (z. B. "applebot-extended" vor "applebot", "bingpreview" vor dem allgemeinen "preview").
+     * Fediverse-Abrufe werden vorab über self::fediverse() erkannt.
+     */
+    public const BOT_FAMILIES = [
+        'KI-Crawler'            => [ 'gptbot', 'chatgpt', 'oai-searchbot', 'claudebot', 'claude-web', 'claude-user', 'anthropic', 'perplexity', 'ccbot', 'bytespider', 'amazonbot', 'meta-externalagent', 'meta-externalfetcher', 'cohere', 'diffbot', 'youbot', 'mistralai', 'applebot-extended', 'google-extended' ],
+        'Suchmaschinen-Crawler' => [ 'googlebot', 'google-inspectiontool', 'bingbot', 'bingpreview', 'msnbot', 'slurp', 'duckduckbot', 'yandex', 'baiduspider', 'applebot', 'petalbot', 'sogou', 'seznambot', 'qwantify' ],
+        'SEO/Monitoring'        => [ 'ahrefs', 'semrush', 'mj12bot', 'dotbot', 'rogerbot', 'screaming frog', 'uptimerobot', 'pingdom', 'statuscake', 'datadog', 'zabbix', 'nagios', 'site24x7', 'betterstack', 'uptime-kuma', 'monitor' ],
+        'Link-Vorschau'         => [ 'facebookexternalhit', 'facebot', 'whatsapp', 'slackbot', 'slack-imgproxy', 'telegrambot', 'discordbot', 'skypeuripreview', 'embedly', 'iframely', 'twitterbot', 'linkedinbot', 'bluesky', 'cardyb', 'pinterestbot', 'redditbot', 'vkshare', 'preview' ],
+        'Skripte/Tools'         => [ 'curl', 'wget', 'python-requests', 'python-urllib', 'aiohttp', 'httpx', 'go-http-client', 'okhttp', 'java/', 'apache-httpclient', 'libwww', 'axios', 'node-fetch', 'undici', 'headlesschrome', 'phantomjs', 'puppeteer', 'playwright', 'postman', 'http.rb' ],
+    ];
+
+    /**
+     * Referrer-Gruppen: Gruppe => Host-Teilstrings. Reihenfolge = Priorität.
+     */
     public const REFERRER_GROUPS = [
         'Suchmaschinen'      => [ 'google.', 'bing.', 'duckduckgo.', 'yahoo.', 'yandex.', 'baidu.', 'ecosia.', 'startpage.', 'qwant.', 'search.brave.', 'kagi.' ],
         'Bluesky'            => [ 'bsky.app', 'bsky.social' ],
@@ -39,8 +57,8 @@ final class StatsClassifier {
     /**
      * Ist der User-Agent ein Bot bzw. Link-Previewer? Leerer User-Agent gilt als Bot.
      *
-     * @param string   $user_agent User-Agent aus dem Log.
-     * @param string[] $patterns   Teilstrings (klein geschrieben).
+     * @param  string   $user_agent User-Agent aus dem Log.
+     * @param  string[] $patterns   Teilstrings (klein geschrieben).
      * @return bool
      */
     public static function is_bot( string $user_agent, array $patterns ): bool {
@@ -57,13 +75,39 @@ final class StatsClassifier {
     }
 
     /**
+     * Ordnet einen (als Bot erkannten) User-Agent einer Familie zu.
+     *
+     * Grenze – ponytail: Teilstring-Liste, neue Bots landen in "Sonstige Bots"; Liste in BOT_FAMILIES erweitern.
+     *
+     * @param  string $ua User-Agent.
+     * @return string Familienname (intern deutsch): Fediverse, eine der BOT_FAMILIES, "Unbekannt" (leerer UA) oder "Sonstige Bots".
+     */
+    public static function bot_family( string $ua ): string {
+        $lower = strtolower( trim( $ua ) );
+        if ( $lower === '' ) {
+            return 'Unbekannt';
+        }
+        if ( self::fediverse( $ua ) !== null ) {
+            return 'Fediverse';
+        }
+        foreach ( self::BOT_FAMILIES as $family => $needles ) {
+            foreach ( $needles as $needle ) {
+                if ( str_contains( $lower, $needle ) ) {
+                    return $family;
+                }
+            }
+        }
+        return 'Sonstige Bots';
+    }
+
+    /**
      * Erkennt Vorschau-Abrufe von Fediverse-Instanzen und liest die Instanz aus dem User-Agent.
      *
      * Beispiele: "Mastodon/4.3.0 (http.rb/5.2.0; +https://chaos.social/) Bot",
      * "http.rb/5.1.1 (Mastodon/4.1.2; +https://mastodon.social/)", "Akkoma 3.10.0; https://ak.example <admin@ak.example>",
      * "Misskey/2024.5.0 (https://misskey.io)", "gotosocial (+https://gts.example) gotosocial/0.16.0".
      *
-     * @param string $ua User-Agent.
+     * @param  string $ua User-Agent.
      * @return array{software:string, instance:string}|null null = kein Fediverse-Abruf; instance '' = nicht im UA.
      */
     public static function fediverse( string $ua ): ?array {
@@ -81,7 +125,7 @@ final class StatsClassifier {
     /**
      * Host einer URL, klein geschrieben, ohne "www.". Leerstring, wenn nicht parsebar.
      *
-     * @param string $url Beliebige URL.
+     * @param  string $url Beliebige URL.
      * @return string
      */
     public static function host( string $url ): string {
@@ -95,8 +139,8 @@ final class StatsClassifier {
      * YOURLS speichert "direct", wenn der Browser keinen Referrer sendet; das ist zugleich Dark Social
      * (Messenger, Mail, Apps).
      *
-     * @param string   $referrer  Referrer aus dem Log.
-     * @param string[] $own_hosts Eigene Domains (ohne "www.").
+     * @param  string   $referrer  Referrer aus dem Log.
+     * @param  string[] $own_hosts Eigene Domains (ohne "www.").
      * @return string Gruppenname.
      */
     public static function referrer_group( string $referrer, array $own_hosts ): string {
@@ -125,26 +169,11 @@ final class StatsClassifier {
     }
 
     /**
-     * UTM-Parameter einer Ziel-URL.
-     *
-     * @param string $url Ziel-URL.
-     * @return array{utm_source:string, utm_medium:string, utm_campaign:string} Fehlende Werte als ''.
-     */
-    public static function utm( string $url ): array {
-        parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $query );
-        $out = [];
-        foreach ( [ 'utm_source', 'utm_medium', 'utm_campaign' ] as $key ) {
-            $out[ $key ] = is_string( $query[ $key ] ?? null ) ? strtolower( trim( $query[ $key ] ) ) : '';
-        }
-        return $out;
-    }
-
-    /**
      * Gerätetyp, OS und Browser aus dem User-Agent.
      *
      * Grenze – ponytail: Heuristik per Teilstring, deckt die großen Browser ab; für Detailtiefe eine UA-Parser-Bibliothek nehmen.
      *
-     * @param string $ua User-Agent.
+     * @param  string $ua User-Agent.
      * @return array{device:string, os:string, browser:string}
      */
     public static function parse_ua( string $ua ): array {

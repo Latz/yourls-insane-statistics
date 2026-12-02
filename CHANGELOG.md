@@ -5,6 +5,10 @@
 ### Added
 
 #### Major
+- **[Major]** Popup „Alle Referrer-Websites“ an den Karten „Top-Referrer (Websites)“ und „Referrer“: Liste aller einzelnen Referrer (bis 500) mit Gruppe, Klicks und Anteil, Live-Suche; ein Klick auf eine Website filtert die Auswertung darauf (2026-12-02)
+- **[Major]** Passendere Diagrammtypen mit Umschalter in der Karte (Klick wechselt die Ansicht, Wahl wird im Browser gespeichert): Zeit bis zum ersten Klick und Klicks nach Link-Alter als Säulen, gemeinsame Karte „Gewinner & Verlierer“ als Abweichungs-Balken, Evergreens als Heatmap Link × Monat, ruhende Links als Streudiagramm, klickstärkste Tage wahlweise als Zeitverlauf mit markierten Spitzen, neue vs. wiederkehrende Besucher als gestapelter Balken, Trending-Tabelle mit Mini-Verlauf der letzten 7 Tage (2026-12-02)
+- **[Major]** Verteilungs-Diagramme mit Prozentangaben (Referrer, Länder, Domains, Gerät, Browser, Bot-Familien u. a.) lassen sich per Knopf in der Karte zwischen Balken und Tortendiagramm umschalten; die Wahl wird im Browser gespeichert, Beschriftung mit Prozentwert außen am Stück, per Linie verbunden; bei genug Platz steht der Prozentwert hinter dem Namen (je Beschriftung nach Winkel und gemessener Textbreite); Ringgröße und Kartenhöhe passen sich an Kartenbreite, Namenslänge und Zahl der Segmente an (2026-12-02)
+- **[Major]** Neue Auswertungen: neue vs. wiederkehrende Besucher (Ring), größte Gewinner und Verlierer gegenüber der Vorperiode, Klicks nach Link-Alter, klickstärkste Tage (Klick zeigt nur diesen Tag) und Bot-Familien (Fediverse, KI-Crawler, Suchmaschinen, Link-Vorschau, Skripte/Tools) (2026-12-02)
 - **[Major]** API-Aktion `analytics`: liefert dieselben Kennzahlen und Filter wie die Weboberfläche als sprachneutrales JSON/XML (21 wählbare Abschnitte über `sections`, feste Codes statt deutscher Kategorien, Fehler als HTTP 400); nur auf privaten Installationen, Anmeldung wie bei jeder YOURLS-API-Aktion; dokumentiert im README inkl. PowerShell-Beispiel (2026-11-30)
 - **[Major]** Top-Referrer (Websites): einzelne Referrer-Domains statt nur Gruppen (Top 15, mit Gruppe im Tooltip), Klick filtert auf die Website, Strg+Klick öffnet sie; Klicks ohne Referrer werden separat ausgewiesen (2026-11-30)
 - **[Major]** Drill-down: Ein Klick auf einen Balken (Referrer, Land, Gerät, Betriebssystem, Browser, Domain, UTM, Link), ein Land auf der Weltkarte, einen Balken der Zeitreihe oder einen Tag im Jahreskalender filtert die gesamte Auswertung; aktive Filter erscheinen als entfernbare Chips, Strg+Klick auf einen Link-Balken öffnet weiter die YOURLS-Infoseite (2026-11-30)
@@ -22,6 +26,16 @@
 - **[Major]** Zweisprachige Oberfläche Deutsch/Englisch; Sprache nach Browser-Einstellung, Fallback Englisch (2026-11-30)
 
 #### Minor
+- Einstellung „Eigene IP-Adressen ausschließen“: Klicks von diesen Adressen (eine pro Zeile, IPv4/IPv6, exakt) fließen in keine Auswertung ein, auch nicht in Lebenszyklus und Kalender; gespeichert auf dem Server (2026-12-02)
+- Einstellungsfenster neu gegliedert: Bereich „Auswertung“ (Server, für alle Nutzer; Bot-Liste mit Erklärung und „Standardliste wiederherstellen“, eigene Domains, Speichern direkt darunter) getrennt von „Gemerkte Ansicht“ (was der Browser sich merkt: Anordnung, Ansichten, Filter; Zurücksetzen auf Standard); Textfelder mit fester Höhe statt unbegrenztem Wachsen (2026-12-02)
+- `make dist` erzeugt statt des Zips den Ordner `dist/stats/` mit minifiziertem `stats.js` und `stats.css` (esbuild, JS und CSS jeweils rund die Hälfte kleiner); PHP-Dateien bleiben lesbar, da YOURLS den Plugin-Header aus dem Kommentar liest (2026-12-02)
+- Zuletzt angewendete Filter (Zeitraum, Traffic, Ziel-Domain; Von/Bis nur bei eigenem Zeitraum) werden im Browser gespeichert und beim Öffnen der Seite ohne Filterparameter wiederhergestellt; Link-Auswahl und Drill-down-Filter bleiben flüchtig, URL-Parameter haben Vorrang (2026-12-02)
+- API-Aktion `analytics`: neue Abschnitte `visitors`, `movers`, `link_age`, `peak_days` und `bot_families`; README und Übersetzungen (DE/EN) ergänzt (2026-12-02)
+- Diagramme werden erst beim Sichtbarwerden im Viewport gezeichnet und animiert eingeblendet (Dauer 800 ms statt 400 ms) (2026-12-02)
+- Glass-UI: Karten und Diagramme-Menü halbtransparent mit Blur, feiner Kante und weichem Schatten (hell und dunkel), über einem dezenten Farbverlauf als Seitenhintergrund (2026-12-02)
+- Gerätetyp und Fediverse-Software als Ringdiagramm (mit Legende) statt Balken; Tooltip und Klick-Filter wie bisher (2026-12-01)
+- Zeitreihe Human/Bot bei langen Zeiträumen (über 60 Balken) als gestapelte Fläche statt Balken; Klick auf einen Tag filtert weiterhin (2026-12-01)
+- `make dist` erzeugt `dist/stats.zip` mit den Laufzeitdateien (ohne Tests und Werkzeuge) für die Installation (2026-12-01)
 - Datenaufbereitung für Seite und API in der gemeinsamen Funktion `StatsPlugin::report()` zusammengeführt; `tests/guard.php` prüft den Schutz öffentlicher Installationen jetzt auch für die API (2026-11-30)
 - README (englisch) und MIT-Lizenzdatei; Prüfskript `tests/guard.php` für den Schutz öffentlicher Installationen (2026-11-30)
 - Klick-Log für Lebenszyklus und Jahreskalender wird in einer gemeinsamen SQL-Abfrage pro Tag verdichtet (2026-11-30)
@@ -54,5 +68,7 @@
 ### Removed
 
 #### Deletions
+- Getrennte Karten „Größte Gewinner“ und „Größte Verlierer“, ersetzt durch die gemeinsame Karte „Gewinner & Verlierer“ (2026-12-02)
+- UTM-Auswertung (Diagramme `utm_source`/`utm_medium`/`utm_campaign`, Drill-down-Filter, API-Abschnitt `utm` und Parameter `utm_*`); YOURLS misst nur Klicks auf den Kurzlink, die Werte stammen aus der selbst getaggten Ziel-URL (2026-12-02)
 - Tabellen mit Anteilsbalken für Verteilungen, ersetzt durch Balkendiagramme (2026-11-30)
 - Freitextfeld „Keyword“ im Filter, ersetzt durch die Link-Suche (2026-11-30)

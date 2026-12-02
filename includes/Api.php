@@ -16,7 +16,10 @@
  */
 final class StatsApi {
 
-    /** Version des Antwortformats (meta.api_version); steigt bei inkompatiblen Änderungen. */
+
+    /**
+     * Version des Antwortformats (meta.api_version); steigt bei inkompatiblen Änderungen.
+     */
     public const VERSION = 1;
 
     /**
@@ -32,7 +35,6 @@ final class StatsApi {
         'top_links_all'   => true,
         'trending'        => true,
         'domains'         => true,
-        'utm'             => true,
         'referrer_groups' => true,
         'referrer_sites'  => true,
         'countries'       => true,
@@ -43,11 +45,18 @@ final class StatsApi {
         'concentration'   => true,
         'device_hour'     => true,
         'referrer_device' => true,
+        'visitors'        => true,
+        'movers'          => true,
+        'link_age'        => true,
+        'peak_days'       => true,
+        'bot_families'    => true,
         'lifecycle'       => true,
         'calendar'        => false,
     ];
 
-    /** Interne Referrer-Gruppe => API-Code. */
+    /**
+     * Interne Referrer-Gruppe => API-Code.
+     */
     private const REFERRER_CODES = [
         'Direct / Dark Social' => 'direct',
         'Suchmaschinen'        => 'search',
@@ -59,22 +68,47 @@ final class StatsApi {
         'Unbekannt'            => 'unknown',
     ];
 
-    /** Interner Gerätetyp => API-Code. */
+    /**
+     * Interner Gerätetyp => API-Code.
+     */
     private const DEVICE_CODES = [ 'Desktop' => 'desktop', 'Mobil' => 'mobile', 'Tablet' => 'tablet', 'Unbekannt' => 'unknown' ];
 
-    /** Interne Klassen der Zeit bis zum ersten Klick => API-Code. */
+    /**
+     * Interne Klassen der Zeit bis zum ersten Klick => API-Code.
+     */
     private const FIRST_CLICK_CODES = [ '≤ 1 h' => 'le_1h', '1–24 h' => 'h1_h24', '1–7 Tage' => 'd1_d7', '> 7 Tage' => 'gt_d7', 'Nie' => 'never' ];
 
-    /** Parameter, die als Text erwartet werden (Arrays → 400). */
+    /**
+     * Interne Klassen des Link-Alters => API-Code.
+     */
+    private const AGE_CODES = [ '≤ 1 Tag' => 'le_1d', '1–7 Tage' => 'd1_d7', '7–30 Tage' => 'd7_d30', '30–90 Tage' => 'd30_d90', '> 90 Tage' => 'gt_d90' ];
+
+    /**
+     * Interne Bot-Familie => API-Code.
+     */
+    private const BOT_FAMILY_CODES = [
+        'Fediverse'             => 'fediverse',
+        'KI-Crawler'            => 'ai_crawler',
+        'Suchmaschinen-Crawler' => 'search_crawler',
+        'SEO/Monitoring'        => 'seo_monitoring',
+        'Link-Vorschau'         => 'link_preview',
+        'Skripte/Tools'         => 'script_tool',
+        'Unbekannt'             => 'unknown',
+        'Sonstige Bots'         => 'other',
+    ];
+
+    /**
+     * Parameter, die als Text erwartet werden (Arrays → 400).
+     */
     private const PARAMS = [
         'range', 'start', 'end', 'bots', 'domain', 'link', 'referrer_group', 'referrer_site', 'country', 'device', 'os', 'browser',
-        'utm_source', 'utm_medium', 'utm_campaign', 'sections',
+        'sections',
     ];
 
     /**
      * Registriert die API-Aktion (Filter 'api_actions', aufgerufen von yourls-api.php vor dem Dispatch).
      *
-     * @param array<string, callable|string> $api_actions Aktionen (Name => Callback).
+     * @param  array<string, callable|string> $api_actions Aktionen (Name => Callback).
      * @return array<string, callable|string> Dieselbe Liste, ergänzt um "analytics".
      */
     public static function register_action( $api_actions ) {
@@ -113,7 +147,7 @@ final class StatsApi {
     /**
      * Übersetzt API-Parameter in die Filter der Seite und prüft sie.
      *
-     * @param array<string, mixed> $req Anfrageparameter.
+     * @param  array<string, mixed> $req Anfrageparameter.
      * @return array{0:array<string, string>, 1:string[]}|string [Filter für StatsPlugin::filters(), Abschnitte] oder Fehlertext.
      */
     public static function parse( array $req ): array|string {
@@ -147,9 +181,6 @@ final class StatsApi {
             'os'      => $unknown( $s( 'os' ), 'Unbekannt' ),
             'browser' => $unknown( $s( 'browser' ), 'Unbekannt' ),
         ];
-        foreach ( [ 'utm_source', 'utm_medium', 'utm_campaign' ] as $key ) {
-            $query[ $key ] = $s( $key ) === '(none)' ? '(keine)' : $s( $key );
-        }
 
         // Eigener Zeitraum: filters() fällt bei ungültigen Daten still auf 30 Tage zurück – für eine API wäre das irreführend.
         if ( $query['range'] === 'custom' && StatsPlugin::filters( $query, time(), 0 )['range'] !== 'custom' ) {
@@ -176,13 +207,13 @@ final class StatsApi {
      *
      * Reine Funktion ohne YOURLS-Aufrufe (die Kurz-URL kommt über $short_url), damit sie sich ohne YOURLS testen lässt (tests/phpunit/tests/ApiTest.php).
      *
-     * @param array<string, mixed> $report    Ergebnis von StatsPlugin::report() (filters, result, links).
-     * @param string[]             $sections  Gewünschte Abschnitte (Schlüssel aus SECTIONS).
-     * @param callable             $short_url Keyword → vollständige Kurz-URL.
+     * @param         array<string, mixed> $report    Ergebnis von StatsPlugin::report() (filters, result, links).
+     * @param         string[]             $sections  Gewünschte Abschnitte (Schlüssel aus SECTIONS).
+     * @param         callable             $short_url Keyword → vollständige Kurz-URL.
      * @phpstan-param array{filters:array<string, mixed>, result:array<string, mixed>, links:array<int, array<string, mixed>>} $report
      * @phpstan-param callable(string):string $short_url
-     * @return array<string, mixed>
-     * @throws InvalidArgumentException Bei einem unbekannten Abschnitt.
+     * @return        array<string, mixed>
+     * @throws        InvalidArgumentException Bei einem unbekannten Abschnitt.
      */
     public static function build( array $report, array $sections, callable $short_url ): array {
         $f  = $report['filters'];
@@ -232,9 +263,6 @@ final class StatsApi {
             'device'         => ( $f['device'] ?? '' ) !== '' ? $code( self::DEVICE_CODES, $f['device'] ) : '',
             'os'             => ( $f['os'] ?? '' ) !== '' ? $unknown( $f['os'] ) : '',
             'browser'        => ( $f['browser'] ?? '' ) !== '' ? $unknown( $f['browser'] ) : '',
-            'utm_source'     => $f['utm_source'] ?? '',
-            'utm_medium'     => $f['utm_medium'] ?? '',
-            'utm_campaign'   => $f['utm_campaign'] ?? '',
         ];
         $filters     = array_filter( $set_filters, static fn( $v ) => '' !== $v );
 
@@ -278,7 +306,6 @@ final class StatsApi {
                     array_values( $r['bursts'] )
                 ),
                 'domains'         => $rows( $r['domains'], 'domain', static fn( $d ) => $d === '(ungültig)' ? '(invalid)' : $d ),
-                'utm'             => array_map( static fn( $c ) => $rows( $c, 'value', static fn( $v ) => $v === '(keine)' ? '(none)' : $v ), $r['utm'] ),
                 'referrer_groups' => $rows( $r['referrers'], 'group', static fn( $g ) => $code( self::REFERRER_CODES, $g ) ),
                 'referrer_sites'  => [
                     'sites'            => array_map(
@@ -326,6 +353,22 @@ final class StatsApi {
                     array_keys( $r['cross']['referrer_device'] ),
                     array_values( $r['cross']['referrer_device'] )
                 ),
+                'visitors' => [
+                    'new'       => $r['visitors']['new'],
+                    'returning' => $r['visitors']['returning'],
+                ],
+                // Ohne Vorperiode (range=all) null.
+                'movers'   => $r['movers'] === null ? null : [
+                    'up'   => array_map( static fn( $kw, $m ) => $link( (string) $kw ) + [ 'clicks' => $m['now'], 'previous_clicks' => $m['before'], 'change' => $m['delta'] ], array_keys( $r['movers']['up'] ), array_values( $r['movers']['up'] ) ),
+                    'down' => array_map( static fn( $kw, $m ) => $link( (string) $kw ) + [ 'clicks' => $m['now'], 'previous_clicks' => $m['before'], 'change' => $m['delta'] ], array_keys( $r['movers']['down'] ), array_values( $r['movers']['down'] ) ),
+                ],
+                'link_age' => $rows( $r['link_age'], 'age', static fn( $a ) => self::AGE_CODES[ $a ] ?? $a ),
+                'peak_days' => array_map(
+                    static fn( $day, $p ) => [ 'date' => (string) $day, 'clicks' => $p['n'], 'top_link' => $link( $p['keyword'] ) + [ 'clicks' => $p['keyword_n'] ] ],
+                    array_keys( $r['peaks'] ),
+                    array_values( $r['peaks'] )
+                ),
+                'bot_families' => $rows( $r['bot_families'], 'family', static fn( $b ) => $code( self::BOT_FAMILY_CODES, $b ) ),
                 'lifecycle' => [
                     'first_click' => [
                         'median_seconds' => $lc['first_click_median'],
@@ -343,7 +386,7 @@ final class StatsApi {
                     ],
                 ],
                 'calendar' => [
-                    'note' => 'Whole lifetime, ignores the period; honours bots, domain, link and UTM filters only',
+                    'note' => 'Whole lifetime, ignores the period; honours bots, domain and link filters only',
                     'days' => $rows( $lc['calendar']['days'], 'date' ),
                 ],
                 default => throw new InvalidArgumentException( "Unknown section: $section" ),
@@ -355,8 +398,8 @@ final class StatsApi {
     /**
      * Fehlerantwort im Format des YOURLS-API (errorCode wird auch als HTTP-Status verwendet).
      *
-     * @param int    $code    HTTP-Status.
-     * @param string $message Meldung.
+     * @param  int    $code    HTTP-Status.
+     * @param  string $message Meldung.
      * @return array<string, string>
      */
     private static function error( int $code, string $message ): array {

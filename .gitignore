@@ -3,3 +3,4 @@ tests/phpunit/vendor/
 tests/phpunit/build/
 tests/phpunit/.phpunit.cache/
 .phpunit.result.cache
+dist/

@@ -12,7 +12,7 @@
 /*
  * Aufbau
  *   plugin.php              Hooks, Filter aus der Anfrage lesen, Daten laden, Einstellungen speichern
- *   includes/Classifier.php Bot-/Referrer-/UTM-/User-Agent-Klassifizierung (rein, ohne YOURLS)
+ *   includes/Classifier.php Bot-/Referrer-/User-Agent-Klassifizierung (rein, ohne YOURLS)
  *   includes/Metrics.php    Kennzahlen aus Link- und Klick-Arrays (rein, ohne YOURLS)
  *   includes/I18n.php       Deutsch/Englisch, Sprache aus Accept-Language des Browsers (Fallback Englisch)
  *   includes/View.php       HTML-Gerüst, KPI-Karten, Tabellen, Diagrammdaten als JSON
@@ -48,6 +48,7 @@ yourls_add_filter( 'api_actions', [ 'StatsApi', 'register_action' ] );
  * Statistik-Seite und gemeinsame Datenaufbereitung (Seite und API).
  */
 final class StatsPlugin {
+
 
     public const SLUG = 'stats';
 
@@ -109,6 +110,7 @@ final class StatsPlugin {
             yourls_verify_nonce( 'stats_settings' );
             yourls_update_option( 'stats_bot_patterns', self::lines( (string) ( $_POST['bot_patterns'] ?? '' ) ) );
             yourls_update_option( 'stats_own_hosts', self::lines( (string) ( $_POST['own_hosts'] ?? '' ) ) );
+            yourls_update_option( 'stats_exclude_ips', self::lines( (string) ( $_POST['exclude_ips'] ?? '' ) ) );
             $notice = StatsI18n::t( 'Einstellungen gespeichert.' );
         }
 
@@ -122,14 +124,15 @@ final class StatsPlugin {
             $report['result'],
             $report['filters'],
             [
-                'domains'   => array_filter( $all_domains ),
-                'links'     => array_column( $links, null, 'keyword' ),
-                'bots'      => $report['bots'],
-                'own_hosts' => $report['own_hosts'],
-                'status'    => (array) yourls_apply_filter( 'stats_link_status', [] ),
-                'assets'    => yourls_plugin_url( __DIR__ ) . '/assets',
-                'version'   => (string) max( filemtime( __DIR__ . '/assets/stats.js' ), filemtime( __DIR__ . '/assets/stats.css' ) ),
-                'notice'    => $notice,
+                'domains'     => array_filter( $all_domains ),
+                'links'       => array_column( $links, null, 'keyword' ),
+                'bots'        => $report['bots'],
+                'own_hosts'   => $report['own_hosts'],
+                'exclude_ips' => self::exclude_ips(),
+                'status'      => (array) yourls_apply_filter( 'stats_link_status', [] ),
+                'assets'      => yourls_plugin_url( __DIR__ ) . '/assets',
+                'version'     => (string) max( filemtime( __DIR__ . '/assets/stats.js' ), filemtime( __DIR__ . '/assets/stats.css' ) ),
+                'notice'      => $notice,
             ]
         );
     }
@@ -137,9 +140,9 @@ final class StatsPlugin {
     /**
      * Lädt die Daten und berechnet alle Kennzahlen für eine Filter-Anfrage (gemeinsam für Seite und API).
      *
-     * @param array<string, mixed> $query     Filterparameter wie bei filters() ($_GET der Seite bzw. von StatsApi aufbereitet).
-     * @param bool                 $lifecycle false lässt die zusätzliche Abfrage für Lebenszyklus/Kalender weg (API ohne diese Abschnitte).
-     * @param int|null             $now       Jetzt (Unix, UTC); Standard: time().
+     * @param  array<string, mixed> $query     Filterparameter wie bei filters() ($_GET der Seite bzw. von StatsApi aufbereitet).
+     * @param  bool                 $lifecycle false lässt die zusätzliche Abfrage für Lebenszyklus/Kalender weg (API ohne diese Abschnitte).
+     * @param  int|null             $now       Jetzt (Unix, UTC); Standard: time().
      * @return array{filters:array<string, mixed>, result:array<string, mixed>, links:array<int, array<string, mixed>>, bots:string[], own_hosts:string[]}
      */
     public static function report( array $query, bool $lifecycle = true, ?int $now = null ): array {
@@ -160,10 +163,10 @@ final class StatsPlugin {
      *
      * Ungültige Werte fallen auf Standardwerte zurück (30 Tage, Human, kein Domain-/Keyword-Filter).
      *
-     * @param array<string, mixed> $q      Anfrageparameter ($_GET).
-     * @param int                  $now    Jetzt (Unix, UTC).
-     * @param int                  $offset Zeitzonen-Offset in Sekunden (YOURLS_HOURS_OFFSET).
-     * @return array{range:string, start:string, end:string, from:?int, to:int, prev_from:?int, now:int, offset:int, bots:string, domain:string, keyword:string, ref:string, refhost:string, country:string, device:string, os:string, browser:string, utm_source:string, utm_medium:string, utm_campaign:string}
+     * @param  array<string, mixed> $q      Anfrageparameter ($_GET).
+     * @param  int                  $now    Jetzt (Unix, UTC).
+     * @param  int                  $offset Zeitzonen-Offset in Sekunden (YOURLS_HOURS_OFFSET).
+     * @return array{range:string, start:string, end:string, from:?int, to:int, prev_from:?int, now:int, offset:int, bots:string, domain:string, keyword:string, ref:string, refhost:string, country:string, device:string, os:string, browser:string}
      *         Zeitraum und Traffic-Filter sowie die Drill-down-Filter aus StatsMetrics::DRILL_FILTERS (leer = nicht gesetzt).
      */
     public static function filters( array $q, int $now, int $offset ): array {
@@ -220,7 +223,7 @@ final class StatsPlugin {
     /**
      * Frühester Zeitpunkt, ab dem Klicks geladen werden müssen (Vorperiode und Burst-Fenster).
      *
-     * @param array<string, mixed> $f Filter.
+     * @param  array<string, mixed> $f Filter.
      * @return int|null null = alles laden.
      */
     public static function load_from( array $f ): ?int {
@@ -253,13 +256,14 @@ final class StatsPlugin {
      * Grenze – ponytail: Zeilen ≈ Links × verschiedene UAs × aktive Tage; bei sehr vielen UAs (Millionen-Logs) eine
      * Bot-Spalte bzw. Voraggregation per Cronjob einführen.
      *
-     * @param int $offset Zeitzonen-Offset in Sekunden (Tagesgrenzen in Ortszeit).
+     * @param  int $offset Zeitzonen-Offset in Sekunden (Tagesgrenzen in Ortszeit).
      * @return array<int, array{keyword:string, ua:string, day:string, first:int, last:int, n:int}>
      */
     private static function load_lifecycle( int $offset ): array {
-        $sql = 'SELECT `shorturl`, `user_agent`, DATE_FORMAT( DATE_ADD( `click_time`, INTERVAL :off SECOND ), \'%Y-%m-%d\' ) AS `day`,'
+        [ $where, $binds ] = self::ip_exclusion();
+        $sql               = 'SELECT `shorturl`, `user_agent`, DATE_FORMAT( DATE_ADD( `click_time`, INTERVAL :off SECOND ), \'%Y-%m-%d\' ) AS `day`,'
             . ' MIN( `click_time` ) AS `first`, MAX( `click_time` ) AS `last`, COUNT(*) AS `n`'
-            . ' FROM `' . YOURLS_DB_TABLE_LOG . '` GROUP BY `shorturl`, `user_agent`, `day`';
+            . ' FROM `' . YOURLS_DB_TABLE_LOG . '`' . ( $where ? " WHERE $where" : '' ) . ' GROUP BY `shorturl`, `user_agent`, `day`';
         return array_map(
             static fn( $r ) => [
                 'keyword' => (string) $r['shorturl'],
@@ -269,7 +273,7 @@ final class StatsPlugin {
                 'last'    => (int) strtotime( $r['last'] . ' UTC' ),
                 'n'       => (int) $r['n'],
             ],
-            yourls_get_db( 'read-stats_lifecycle' )->fetchAll( $sql, [ 'off' => $offset ] )
+            yourls_get_db( 'read-stats_lifecycle' )->fetchAll( $sql, [ 'off' => $offset ] + $binds )
         );
     }
 
@@ -278,15 +282,19 @@ final class StatsPlugin {
      *
      * Grenze – ponytail: lädt den Zeitraum komplett in PHP; bei Logs im Millionenbereich (Gesamtzeitraum) auf SQL-Aggregation umstellen.
      *
-     * @param int|null $from Unix-Zeit (UTC) oder null für alle.
+     * @param  int|null $from Unix-Zeit (UTC) oder null für alle.
      * @return array<int, array{t:int, keyword:string, referrer:string, ua:string, ip:string, country:string}>
      */
     private static function load_clicks( ?int $from ): array {
-        $sql   = 'SELECT `click_time`, `shorturl`, `referrer`, `user_agent`, `ip_address`, `country_code` FROM `' . YOURLS_DB_TABLE_LOG . '`';
-        $binds = [];
+        $sql                  = 'SELECT `click_time`, `shorturl`, `referrer`, `user_agent`, `ip_address`, `country_code` FROM `' . YOURLS_DB_TABLE_LOG . '`';
+        [ $ip_where, $binds ] = self::ip_exclusion();
+        $where                = $ip_where ? [ $ip_where ] : [];
         if ( $from !== null ) {
-            $sql          .= ' WHERE `click_time` >= :from';
+            $where[]       = '`click_time` >= :from';
             $binds['from'] = gmdate( 'Y-m-d H:i:s', $from );
+        }
+        if ( $where ) {
+            $sql .= ' WHERE ' . implode( ' AND ', $where );
         }
         $out = [];
         foreach ( yourls_get_db( 'read-stats_clicks' )->fetchAll( $sql, $binds ) as $r ) {
@@ -313,6 +321,35 @@ final class StatsPlugin {
     }
 
     /**
+     * Ausgeschlossene IP-Adressen (exakt, klein geschrieben).
+     *
+     * @return string[]
+     */
+    private static function exclude_ips(): array {
+        $saved = yourls_get_option( 'stats_exclude_ips' );
+        return is_array( $saved ) ? array_map( 'strval', $saved ) : [];
+    }
+
+    /**
+     * SQL-Bedingung und Bindings, die Klicks ausgeschlossener IPs aus dem Log herausnehmen.
+     *
+     * Grenze – ponytail: nur exakte Adressen, keine Netze (CIDR); bei Bedarf per Präfix-LIKE oder INET6_ATON-Bereich erweitern.
+     *
+     * @return array{0:string, 1:array<string, string>} Bedingung ('' = keine) und Bindings.
+     */
+    private static function ip_exclusion(): array {
+        $ips = self::exclude_ips();
+        if ( ! $ips ) {
+            return [ '', [] ];
+        }
+        $binds = [];
+        foreach ( $ips as $i => $ip ) {
+            $binds[ "ip$i" ] = $ip;
+        }
+        return [ '`ip_address` NOT IN (:' . implode( ', :', array_keys( $binds ) ) . ')', $binds ];
+    }
+
+    /**
      * Eigene Domains für die Referrer-Gruppe "Eigene Domains"; Standard: Host der YOURLS-Installation.
      *
      * @return string[]
@@ -327,7 +364,7 @@ final class StatsPlugin {
     /**
      * Textarea-Inhalt → Liste nicht-leerer, klein geschriebener Zeilen.
      *
-     * @param string $text Eingabe.
+     * @param  string $text Eingabe.
      * @return string[]
      */
     private static function lines( string $text ): array {
